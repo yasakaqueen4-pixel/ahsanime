@@ -5,8 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#090711">
-  <meta name="description" content="AnimeNoona - Your Anime Universe. Discover and watch anime.">
-  <title>AnimeNoona ♡ | Your Anime Universe</title>
+  <meta name="description" content="AnimeNoona - Discover and watch anime.">
+  <title>AnimeNoona ♡</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,66 +55,7 @@
     </div>
   </header>
 
-  <main>
-
-    <!-- HERO -->
-    <section class="hero-section" id="home">
-
-      <div class="hero-content">
-        <span class="eyebrow">✦ YOUR ANIME UNIVERSE ✦</span>
-
-        <h1>
-          Discover Your
-          <span>Anime World</span>
-        </h1>
-
-        <p>
-          Explore amazing anime adventures, unforgettable characters
-          and stories from your favourite anime universe.
-        </p>
-
-        <div class="hero-buttons">
-          <button id="exploreBtn" class="btn btn-primary" type="button">
-            Explore Anime →
-          </button>
-
-          <button id="heroWatchBtn" class="btn btn-glass" type="button">
-            ▶ Start Watching
-          </button>
-        </div>
-
-        <div class="hero-stats">
-          <div>
-            <strong>∞</strong>
-            <span>Anime World</span>
-          </div>
-
-          <div>
-            <strong>4+</strong>
-            <span>Subtitle Languages</span>
-          </div>
-
-          <div>
-            <strong>HD</strong>
-            <span>Anime Experience</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="hero-visual">
-        <div class="hero-image-card">
-          <div class="hero-image-placeholder">
-            <span>✦</span>
-            <strong>ANIME<br>UNIVERSE</strong>
-            <small>YOUR NEXT ADVENTURE</small>
-          </div>
-        </div>
-
-        <div class="floating-tag tag-one">♡ Anime Lovers</div>
-        <div class="floating-tag tag-two">✦ Explore More</div>
-      </div>
-
-    </section>
+  <main id="home">
 
     <!-- GENRES -->
     <section class="section" id="genres">
@@ -127,6 +68,7 @@
       </div>
 
       <div class="genre-grid">
+
         <button class="genre-card" data-genre="Action" type="button">
           <span>⚔️</span><strong>Action</strong>
         </button>
@@ -150,6 +92,7 @@
         <button class="genre-card" data-genre="Drama" type="button">
           <span>🎭</span><strong>Drama</strong>
         </button>
+
       </div>
 
     </section>
@@ -256,7 +199,7 @@
 
       <div class="section-heading">
         <div>
-          <span class="eyebrow">YOUR WATCHING EXPERIENCE</span>
+          <span class="eyebrow">NOW WATCHING</span>
           <h2>Anime Player</h2>
         </div>
       </div>
@@ -265,7 +208,9 @@
 
         <div class="video-panel">
 
+          <!-- VIDEO -->
           <div class="video-wrapper">
+
             <video
               id="animeVideo"
               controls
@@ -274,9 +219,47 @@
             >
               Your browser does not support video playback.
             </video>
+
           </div>
 
+          <!-- SUBTITLE SETTINGS INSIDE VIDEO PLAYER PANEL -->
+          <div class="player-control-card player-cc-controls">
+
+            <label for="subtitleSelect">
+              ⚙ Subtitle Settings (CC)
+            </label>
+
+            <select id="subtitleSelect">
+
+              <option value="off">Off</option>
+
+              <option value="Japanese">
+                🇯🇵 Japanese Sub
+              </option>
+
+              <option value="English">
+                🇬🇧 English Sub
+              </option>
+
+              <option value="Hindi (Devanagari)">
+                🇮🇳 Hindi Sub (देवनागरी)
+              </option>
+
+              <option value="Hindi (Hinglish)">
+                🇮🇳 Hinglish (Roman)
+              </option>
+
+            </select>
+
+            <p id="subtitleStatus" class="subtitle-status">
+              Select a subtitle language.
+            </p>
+
+          </div>
+
+          <!-- PLAYER DETAILS -->
           <div class="player-details">
+
             <div>
               <h3 id="playerTitle">Select an Anime</h3>
 
@@ -288,36 +271,30 @@
             <span id="nowPlayingTitle" class="now-playing-label">
               Not Playing
             </span>
+
           </div>
 
-          <p id="playerMessage" class="message-text" aria-live="polite"></p>
+          <p
+            id="playerMessage"
+            class="message-text"
+            aria-live="polite"
+          ></p>
 
         </div>
 
+        <!-- EPISODE SELECTION -->
         <aside class="player-sidebar">
 
           <div class="player-control-card">
-            <label for="episodeSelect">Select Episode</label>
+
+            <label for="episodeSelect">
+              Select Episode
+            </label>
 
             <select id="episodeSelect">
               <option value="">Choose an anime first</option>
             </select>
-          </div>
 
-          <div class="player-control-card">
-            <label for="subtitleSelect">Subtitle Settings (CC)</label>
-
-            <select id="subtitleSelect">
-              <option value="off">Off</option>
-              <option value="Japanese">🇯🇵 Japanese Sub</option>
-              <option value="English">🇬🇧 English Sub</option>
-              <option value="Hindi (Devanagari)">🇮🇳 Hindi Sub (Devanagari)</option>
-              <option value="Hindi (Hinglish)">🇮🇳 Hinglish (Roman)</option>
-            </select>
-
-            <p id="subtitleStatus" class="subtitle-status">
-              Select a subtitle language.
-            </p>
           </div>
 
         </aside>
@@ -345,6 +322,7 @@
           <p>Login or create an account to continue.</p>
 
           <label for="emailInput">Email Address</label>
+
           <input
             type="email"
             id="emailInput"
@@ -353,6 +331,7 @@
           >
 
           <label for="passwordInput">Password</label>
+
           <input
             type="password"
             id="passwordInput"
@@ -361,6 +340,7 @@
           >
 
           <div class="auth-buttons">
+
             <button id="loginBtn" class="btn btn-primary" type="button">
               Login
             </button>
@@ -368,6 +348,7 @@
             <button id="signupBtn" class="btn btn-outline" type="button">
               Sign Up
             </button>
+
           </div>
 
           <button id="forgotBtn" class="text-button" type="button">
@@ -385,6 +366,7 @@
           <p>Enter your new password below.</p>
 
           <label for="newPassword">New Password</label>
+
           <input
             type="password"
             id="newPassword"
@@ -393,6 +375,7 @@
           >
 
           <label for="confirmPassword">Confirm Password</label>
+
           <input
             type="password"
             id="confirmPassword"
@@ -439,12 +422,14 @@
     <section class="section admin-section hidden" id="adminDashboard">
 
       <div class="section-heading">
+
         <div>
           <span class="eyebrow">ADMIN CONTROL CENTER</span>
           <h2>Admin Dashboard</h2>
         </div>
 
         <span class="admin-badge">ADMIN</span>
+
       </div>
 
       <p id="adminStatus" class="message-text">
@@ -458,6 +443,7 @@
         <form id="uploadForm">
 
           <label for="uploadTitle">Anime Title</label>
+
           <input
             type="text"
             id="uploadTitle"
@@ -466,6 +452,7 @@
           >
 
           <label for="uploadDescription">Description</label>
+
           <textarea
             id="uploadDescription"
             rows="4"
@@ -480,65 +467,18 @@
 
               <div id="uploadGenre" class="genre-check-grid">
 
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Action">
-                  Action
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Romance">
-                  Romance
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Adventure">
-                  Adventure
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Fantasy">
-                  Fantasy
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Comedy">
-                  Comedy
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Drama">
-                  Drama
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Mystery">
-                  Mystery
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Sci-Fi">
-                  Sci-Fi
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Slice of Life">
-                  Slice of Life
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Horror">
-                  Horror
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Sports">
-                  Sports
-                </label>
-
-                <label>
-                  <input type="checkbox" name="uploadGenre" value="Supernatural">
-                  Supernatural
-                </label>
+                <label><input type="checkbox" name="uploadGenre" value="Action"> Action</label>
+                <label><input type="checkbox" name="uploadGenre" value="Romance"> Romance</label>
+                <label><input type="checkbox" name="uploadGenre" value="Adventure"> Adventure</label>
+                <label><input type="checkbox" name="uploadGenre" value="Fantasy"> Fantasy</label>
+                <label><input type="checkbox" name="uploadGenre" value="Comedy"> Comedy</label>
+                <label><input type="checkbox" name="uploadGenre" value="Drama"> Drama</label>
+                <label><input type="checkbox" name="uploadGenre" value="Mystery"> Mystery</label>
+                <label><input type="checkbox" name="uploadGenre" value="Sci-Fi"> Sci-Fi</label>
+                <label><input type="checkbox" name="uploadGenre" value="Slice of Life"> Slice of Life</label>
+                <label><input type="checkbox" name="uploadGenre" value="Horror"> Horror</label>
+                <label><input type="checkbox" name="uploadGenre" value="Sports"> Sports</label>
+                <label><input type="checkbox" name="uploadGenre" value="Supernatural"> Supernatural</label>
 
               </div>
 
@@ -615,7 +555,7 @@
       Anime<span>Noona</span><i>♡</i>
     </a>
 
-    <p>Your Anime Universe • Made for Anime Fans</p>
+    <p>AnimeNoona • Made for Anime Fans</p>
 
     <p class="footer-small">
       Only authorized anime streams will be linked here.
