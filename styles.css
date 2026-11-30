@@ -1164,3 +1164,216 @@ textarea:focus-visible {
     animation-duration: .01ms !important;
   }
 }
+/* ==========================================
+   ANIMENOONA — FINAL ADDITIONS
+   Admin Genres + App.js Compatibility
+========================================== */
+
+/* ADMIN GENRE CHECKBOX GRID */
+
+.genre-check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 15px;
+  margin-top: 10px;
+  background: rgba(8, 6, 15, .7);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.genre-check-grid label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: .2s;
+}
+
+.genre-check-grid label:hover {
+  background: rgba(168, 85, 247, .12);
+}
+
+.genre-check-grid input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* APP.JS ANIME CARD COMPATIBILITY */
+
+.anime-card-content {
+  padding: 15px;
+}
+
+.anime-card-content h3 {
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 7px;
+  overflow-wrap: anywhere;
+}
+
+.anime-card-content p {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 12px;
+}
+
+.anime-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 13px;
+}
+
+.anime-tags span {
+  padding: 4px 8px;
+  color: var(--purple-light);
+  background: rgba(168, 85, 247, .12);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 10px;
+}
+
+.anime-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.anime-card-actions button {
+  padding: 9px 12px;
+  font-size: 11px;
+}
+
+.anime-card-actions .watch-anime-btn {
+  flex: 1;
+  color: white;
+  background: linear-gradient(135deg, #9333ea, #c026d3);
+}
+
+.anime-card-actions .watchlist-btn {
+  min-width: 40px;
+  color: var(--pink);
+  background: rgba(236, 72, 153, .1);
+  border: 1px solid var(--border);
+  font-size: 19px;
+}
+
+/* CONTINUE WATCHING */
+
+.continue-watch-btn {
+  width: 100%;
+  margin-top: 10px;
+  color: white;
+  background: linear-gradient(135deg, #9333ea, #c026d3);
+}
+
+/* PLAYER STATUS */
+
+#playerMessage,
+#subtitleStatus {
+  display: block;
+  min-height: 18px;
+  margin-top: 10px;
+  font-size: 11px;
+}
+
+#episodeSelect,
+#subtitleSelect {
+  width: 100%;
+}
+
+/* ADMIN UPLOAD FORM */
+
+#uploadForm {
+  display: grid;
+  gap: 12px;
+}
+
+#uploadForm label {
+  color: #d7c9e7;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#uploadForm input,
+#uploadForm select,
+#uploadForm textarea {
+  width: 100%;
+}
+
+#uploadForm input[type="file"] {
+  padding: 9px;
+  font-size: 11px;
+}
+
+#uploadForm textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+#uploadButton {
+  width: 100%;
+}
+
+/* EMPTY STATES */
+
+.empty-message {
+  grid-column: 1 / -1;
+  padding: 30px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 15px;
+}
+
+/* MOBILE FIXES */
+
+@media (max-width: 760px) {
+  .genre-check-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .anime-card-content {
+    padding: 11px;
+  }
+
+  .anime-card-content h3 {
+    font-size: 12px;
+  }
+
+  .anime-card-actions button {
+    padding: 8px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .genre-check-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .genre-check-grid label {
+    font-size: 10px;
+    padding: 7px 4px;
+  }
+}
