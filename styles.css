@@ -1,573 +1,1058 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#090711">
-  <meta name="description" content="AnimeNoona - Discover and watch anime.">
-  <title>AnimeNoona ♡</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-
-  <link rel="stylesheet" href="./styles.css">
-</head>
-
-<body>
-
-  <div class="background-glow"></div>
-  <div class="background-orb orb-one"></div>
-  <div class="background-orb orb-two"></div>
-
-  <!-- HEADER -->
-  <header class="site-header">
-    <div class="header-inner">
-
-      <a href="#home" class="logo">
-        Anime<span>Noona</span><i>♡</i>
-      </a>
-
-      <button
-        class="menu-btn"
-        id="menuBtn"
-        type="button"
-        aria-label="Open menu"
-        aria-expanded="false"
-      >☰</button>
-
-      <nav class="main-nav" id="mainNav">
-        <a href="#home" class="active">Home</a>
-        <a href="#library">Anime Library</a>
-        <a href="#genres">Genres</a>
-        <a href="#continue">Continue</a>
-        <a href="#watchlist">My List</a>
-      </nav>
-
-      <div class="header-actions">
-        <span id="user" class="user-label">Guest</span>
-        <button id="headerLoginBtn" class="btn btn-outline" type="button">Login</button>
-        <button id="logoutBtn" class="btn btn-outline hidden" type="button">Logout</button>
-      </div>
-
-    </div>
-  </header>
-
-  <main id="home">
-
-    <!-- GENRES -->
-    <section class="section" id="genres">
-
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">EXPLORE YOUR FAVOURITES</span>
-          <h2>Popular Genres</h2>
-        </div>
-      </div>
-
-      <div class="genre-grid">
-
-        <button class="genre-card" data-genre="Action" type="button">
-          <span>⚔️</span><strong>Action</strong>
-        </button>
-
-        <button class="genre-card" data-genre="Romance" type="button">
-          <span>💗</span><strong>Romance</strong>
-        </button>
-
-        <button class="genre-card" data-genre="Adventure" type="button">
-          <span>🌌</span><strong>Adventure</strong>
-        </button>
-
-        <button class="genre-card" data-genre="Fantasy" type="button">
-          <span>✨</span><strong>Fantasy</strong>
-        </button>
-
-        <button class="genre-card" data-genre="Comedy" type="button">
-          <span>😂</span><strong>Comedy</strong>
-        </button>
-
-        <button class="genre-card" data-genre="Drama" type="button">
-          <span>🎭</span><strong>Drama</strong>
-        </button>
-
-      </div>
-
-    </section>
-
-    <!-- ANIME LIBRARY -->
-    <section class="section" id="library">
-
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">FIND YOUR NEXT FAVOURITE</span>
-          <h2>Anime Library</h2>
-          <p class="section-subtitle">
-            Discover anime from different worlds.
-          </p>
-        </div>
-
-        <span id="animeCount" class="count-label">0 Anime</span>
-      </div>
-
-      <div class="library-toolbar">
-
-        <div class="search-box">
-          <span>⌕</span>
-          <input
-            type="search"
-            id="searchInput"
-            placeholder="Search anime..."
-            autocomplete="off"
-          >
-        </div>
-
-        <select id="genreFilter" aria-label="Filter by genre">
-          <option value="All">All Genres</option>
-          <option value="Action">Action</option>
-          <option value="Romance">Romance</option>
-          <option value="Adventure">Adventure</option>
-          <option value="Fantasy">Fantasy</option>
-          <option value="Comedy">Comedy</option>
-          <option value="Drama">Drama</option>
-          <option value="Mystery">Mystery</option>
-          <option value="Sci-Fi">Sci-Fi</option>
-          <option value="Slice of Life">Slice of Life</option>
-          <option value="Horror">Horror</option>
-          <option value="Sports">Sports</option>
-          <option value="Supernatural">Supernatural</option>
-        </select>
-
-        <select id="languageFilter" aria-label="Filter by language">
-          <option value="All">All Languages</option>
-          <option value="Hindi Dub">Hindi Dub</option>
-          <option value="Hindi Sub">Hindi Sub</option>
-          <option value="Japanese">Japanese</option>
-          <option value="English">English</option>
-        </select>
-
-      </div>
-
-      <p id="libraryMessage" class="message-text" aria-live="polite"></p>
-
-      <div id="animeGrid" class="anime-grid">
-        <div class="loading-state">Loading anime...</div>
-      </div>
-
-    </section>
-
-    <!-- CONTINUE WATCHING -->
-    <section class="section" id="continue">
-
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">PICK UP WHERE YOU LEFT OFF</span>
-          <h2>Continue Watching</h2>
-        </div>
-      </div>
-
-      <div id="continueGrid" class="anime-grid compact-grid">
-        <div class="empty-state">
-          Your watching history will appear here.
-        </div>
-      </div>
-
-    </section>
-
-    <!-- WATCHLIST -->
-    <section class="section" id="watchlist">
-
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">SAVED FOR LATER</span>
-          <h2>My Watchlist ♡</h2>
-        </div>
-      </div>
-
-      <div id="watchlistGrid" class="anime-grid compact-grid">
-        <div class="empty-state">
-          Your watchlist is empty.
-        </div>
-      </div>
-
-    </section>
-
-    <!-- ANIME PLAYER -->
-    <section class="section player-section" id="player">
-
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">NOW WATCHING</span>
-          <h2>Anime Player</h2>
-        </div>
-      </div>
-
-      <div class="player-layout">
-
-        <div class="video-panel">
-
-          <!-- VIDEO -->
-          <div class="video-wrapper">
-
-            <video
-              id="animeVideo"
-              controls
-              playsinline
-              preload="metadata"
-            >
-              Your browser does not support video playback.
-            </video>
-
-          </div>
-
-          <!-- SUBTITLE SETTINGS INSIDE VIDEO PLAYER PANEL -->
-          <div class="player-control-card player-cc-controls">
-
-            <label for="subtitleSelect">
-              ⚙ Subtitle Settings (CC)
-            </label>
-
-            <select id="subtitleSelect">
-
-              <option value="off">Off</option>
-
-              <option value="Japanese">
-                🇯🇵 Japanese Sub
-              </option>
-
-              <option value="English">
-                🇬🇧 English Sub
-              </option>
-
-              <option value="Hindi (Devanagari)">
-                🇮🇳 Hindi Sub (देवनागरी)
-              </option>
-
-              <option value="Hindi (Hinglish)">
-                🇮🇳 Hinglish (Roman)
-              </option>
-
-            </select>
-
-            <p id="subtitleStatus" class="subtitle-status">
-              Select a subtitle language.
-            </p>
-
-          </div>
-
-          <!-- PLAYER DETAILS -->
-          <div class="player-details">
-
-            <div>
-              <h3 id="playerTitle">Select an Anime</h3>
-
-              <p id="playerDescription">
-                Choose an anime from the library to start watching.
-              </p>
-            </div>
-
-            <span id="nowPlayingTitle" class="now-playing-label">
-              Not Playing
-            </span>
-
-          </div>
-
-          <p
-            id="playerMessage"
-            class="message-text"
-            aria-live="polite"
-          ></p>
-
-        </div>
-
-        <!-- EPISODE SELECTION -->
-        <aside class="player-sidebar">
-
-          <div class="player-control-card">
-
-            <label for="episodeSelect">
-              Select Episode
-            </label>
-
-            <select id="episodeSelect">
-              <option value="">Choose an anime first</option>
-            </select>
-
-          </div>
-
-        </aside>
-
-      </div>
-
-    </section>
-
-    <!-- ACCOUNT -->
-    <section class="section auth-section" id="account">
-
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">JOIN THE COMMUNITY</span>
-          <h2>Your Account</h2>
-        </div>
-      </div>
-
-      <div class="auth-card">
-
-        <!-- LOGIN / SIGNUP -->
-        <div id="loginPanel">
-
-          <h3>Welcome to AnimeNoona ♡</h3>
-          <p>Login or create an account to continue.</p>
-
-          <label for="emailInput">Email Address</label>
-
-          <input
-            type="email"
-            id="emailInput"
-            placeholder="Enter your email"
-            autocomplete="email"
-          >
-
-          <label for="passwordInput">Password</label>
-
-          <input
-            type="password"
-            id="passwordInput"
-            placeholder="Enter your password"
-            autocomplete="current-password"
-          >
-
-          <div class="auth-buttons">
-
-            <button id="loginBtn" class="btn btn-primary" type="button">
-              Login
-            </button>
-
-            <button id="signupBtn" class="btn btn-outline" type="button">
-              Sign Up
-            </button>
-
-          </div>
-
-          <button id="forgotBtn" class="text-button" type="button">
-            Forgot Password?
-          </button>
-
-          <p id="accountMessage" class="message-text" aria-live="polite"></p>
-
-        </div>
-
-        <!-- PASSWORD RESET -->
-        <div id="resetPanel" class="hidden">
-
-          <h3>Reset Your Password</h3>
-          <p>Enter your new password below.</p>
-
-          <label for="newPassword">New Password</label>
-
-          <input
-            type="password"
-            id="newPassword"
-            placeholder="New password"
-            autocomplete="new-password"
-          >
-
-          <label for="confirmPassword">Confirm Password</label>
-
-          <input
-            type="password"
-            id="confirmPassword"
-            placeholder="Confirm new password"
-            autocomplete="new-password"
-          >
-
-          <button
-            id="updatePasswordBtn"
-            class="btn btn-primary"
-            type="button"
-          >
-            Update Password
-          </button>
-
-          <p id="resetMessage" class="message-text" aria-live="polite"></p>
-
-        </div>
-
-        <!-- LOGGED IN ACCOUNT -->
-        <div id="accountInfo" class="hidden">
-
-          <div class="account-avatar">♡</div>
-
-          <h3>Welcome Back!</h3>
-
-          <p id="accountUser">You are logged in.</p>
-
-          <button
-            id="logoutAccountBtn"
-            class="btn btn-outline"
-            type="button"
-          >
-            Logout
-          </button>
-
-        </div>
-
-      </div>
-
-    </section>
-
-    <!-- ADMIN DASHBOARD -->
-    <section class="section admin-section hidden" id="adminDashboard">
-
-      <div class="section-heading">
-
-        <div>
-          <span class="eyebrow">ADMIN CONTROL CENTER</span>
-          <h2>Admin Dashboard</h2>
-        </div>
-
-        <span class="admin-badge">ADMIN</span>
-
-      </div>
-
-      <p id="adminStatus" class="message-text">
-        Admin dashboard ready.
-      </p>
-
-      <div class="admin-card">
-
-        <h3>Upload New Anime / Episode</h3>
-
-        <form id="uploadForm">
-
-          <label for="uploadTitle">Anime Title</label>
-
-          <input
-            type="text"
-            id="uploadTitle"
-            placeholder="Enter anime title"
-            required
-          >
-
-          <label for="uploadDescription">Description</label>
-
-          <textarea
-            id="uploadDescription"
-            rows="4"
-            placeholder="Enter anime description"
-          ></textarea>
-
-          <div class="form-row">
-
-            <div>
-
-              <label>Genres (choose up to 6)</label>
-
-              <div id="uploadGenre" class="genre-check-grid">
-
-                <label><input type="checkbox" name="uploadGenre" value="Action"> Action</label>
-                <label><input type="checkbox" name="uploadGenre" value="Romance"> Romance</label>
-                <label><input type="checkbox" name="uploadGenre" value="Adventure"> Adventure</label>
-                <label><input type="checkbox" name="uploadGenre" value="Fantasy"> Fantasy</label>
-                <label><input type="checkbox" name="uploadGenre" value="Comedy"> Comedy</label>
-                <label><input type="checkbox" name="uploadGenre" value="Drama"> Drama</label>
-                <label><input type="checkbox" name="uploadGenre" value="Mystery"> Mystery</label>
-                <label><input type="checkbox" name="uploadGenre" value="Sci-Fi"> Sci-Fi</label>
-                <label><input type="checkbox" name="uploadGenre" value="Slice of Life"> Slice of Life</label>
-                <label><input type="checkbox" name="uploadGenre" value="Horror"> Horror</label>
-                <label><input type="checkbox" name="uploadGenre" value="Sports"> Sports</label>
-                <label><input type="checkbox" name="uploadGenre" value="Supernatural"> Supernatural</label>
-
-              </div>
-
-              <small class="field-hint">
-                Select at least 1 and no more than 6 genres.
-              </small>
-
-            </div>
-
-            <div>
-
-              <label for="uploadLanguage">Audio / Anime Language</label>
-
-              <select id="uploadLanguage" required>
-                <option value="Hindi Dub">Hindi Dub</option>
-                <option value="Hindi Sub">Hindi Sub</option>
-                <option value="Japanese">Japanese</option>
-                <option value="English">English</option>
-              </select>
-
-            </div>
-
-          </div>
-
-          <label for="uploadEpisode">Episode Number</label>
-
-          <input
-            type="number"
-            id="uploadEpisode"
-            min="1"
-            value="1"
-            required
-          >
-
-          <label for="uploadVideo">Video File</label>
-
-          <input
-            type="file"
-            id="uploadVideo"
-            accept="video/*"
-            required
-          >
-
-          <label for="uploadPoster">Anime Poster</label>
-
-          <input
-            type="file"
-            id="uploadPoster"
-            accept="image/*"
-          >
-
-          <button
-            id="uploadButton"
-            class="btn btn-primary"
-            type="submit"
-          >
-            Upload Anime
-          </button>
-
-          <p id="uploadMessage" class="message-text" aria-live="polite"></p>
-
-        </form>
-
-      </div>
-
-    </section>
-
-  </main>
-
-  <!-- FOOTER -->
-  <footer class="site-footer">
-
-    <a href="#home" class="logo">
-      Anime<span>Noona</span><i>♡</i>
-    </a>
-
-    <p>AnimeNoona • Made for Anime Fans</p>
-
-    <p class="footer-small">
-      Only authorized anime streams will be linked here.
-    </p>
-
-    <a href="#home" class="back-top">
-      Back to Top ↑
-    </a>
-
-  </footer>
-
-  <script type="module" src="./app.js"></script>
-
-</body>
-</html>
+/* =========================================================
+   ANIMENOONA ♡ — COMPLETE PREMIUM STYLESHEET
+   Original Dark Purple + Pink Theme
+   Responsive • Mobile • Tablet • Desktop
+========================================================= */
+
+/* 1. ROOT */
+:root {
+  --bg: #090711;
+  --bg-soft: #100d1b;
+  --surface: #171225;
+  --surface-light: #211a32;
+  --surface-hover: #2a2040;
+
+  --purple: #a855f7;
+  --purple-light: #c084fc;
+  --pink: #ec4899;
+
+  --text: #f8f5ff;
+  --text-soft: #b9aecb;
+  --muted: #82778f;
+
+  --border: rgba(192, 132, 252, 0.16);
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+
+  --radius: 16px;
+  --transition: 0.25s ease;
+}
+
+/* 2. RESET */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", sans-serif;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img,
+video {
+  max-width: 100%;
+}
+
+img {
+  display: block;
+}
+
+::selection {
+  background: var(--purple);
+  color: white;
+}
+
+/* 3. BACKGROUND EFFECTS */
+.background-glow,
+.bg-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+  overflow: hidden;
+}
+
+.background-glow::before,
+.bg-glow::before {
+  content: "";
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  top: -200px;
+  left: -150px;
+  background: rgba(168, 85, 247, 0.12);
+  filter: blur(120px);
+  border-radius: 50%;
+}
+
+.background-glow::after,
+.bg-glow::after {
+  content: "";
+  position: absolute;
+  width: 450px;
+  height: 450px;
+  right: -180px;
+  bottom: 0;
+  background: rgba(236, 72, 153, 0.09);
+  filter: blur(120px);
+  border-radius: 50%;
+}
+
+/* 4. HEADER */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  width: 100%;
+  background: rgba(9, 7, 17, 0.9);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-container,
+.header-inner {
+  max-width: 1250px;
+  min-height: 76px;
+  margin: auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.logo,
+.logo a {
+  color: var(--text);
+  font-family: "Outfit", sans-serif;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+
+.logo span,
+.logo a span {
+  color: var(--purple-light);
+}
+
+nav,
+#mainNav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+nav a,
+#mainNav a {
+  color: var(--text-soft);
+  font-size: 14px;
+  font-weight: 600;
+  transition: var(--transition);
+}
+
+nav a:hover,
+#mainNav a:hover {
+  color: var(--purple-light);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#user {
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+#menuBtn {
+  display: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--surface);
+  padding: 9px 12px;
+  border-radius: 10px;
+}
+
+/* 5. BUTTONS */
+button,
+.btn {
+  border: none;
+  transition: var(--transition);
+}
+
+.primary-btn,
+#loginBtn,
+#signupBtn,
+#resetPasswordBtn,
+#exploreBtn,
+#heroWatchBtn,
+.watch-anime-btn {
+  color: white;
+  background: linear-gradient(135deg, var(--purple), #8b35d7);
+  border: 1px solid rgba(192, 132, 252, 0.25);
+  padding: 11px 20px;
+  border-radius: 11px;
+  font-weight: 700;
+  box-shadow: 0 5px 20px rgba(168, 85, 247, 0.16);
+}
+
+.primary-btn:hover,
+#loginBtn:hover,
+#signupBtn:hover,
+#resetPasswordBtn:hover,
+#exploreBtn:hover,
+#heroWatchBtn:hover,
+.watch-anime-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(168, 85, 247, 0.3);
+}
+
+.secondary-btn,
+#logoutBtn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 17px;
+  border-radius: 11px;
+}
+
+.secondary-btn:hover,
+#logoutBtn:hover {
+  background: var(--surface-hover);
+}
+
+/* 6. MAIN */
+main {
+  max-width: 1250px;
+  width: calc(100% - 48px);
+  margin: auto;
+}
+
+section {
+  padding: 55px 0;
+}
+
+section h2 {
+  font-family: "Outfit", sans-serif;
+  font-size: clamp(23px, 3vw, 32px);
+  margin-bottom: 24px;
+  font-weight: 800;
+}
+
+section h2 span {
+  color: var(--purple-light);
+}
+
+/* 7. HERO SECTION */
+.hero-section {
+  min-height: 440px;
+  padding: 65px 45px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  align-items: center;
+  gap: 35px;
+  background:
+    radial-gradient(circle at 80% 30%, rgba(168, 85, 247, 0.17), transparent 40%),
+    linear-gradient(135deg, #171025, #100d1b);
+  border: 1px solid var(--border);
+  border-radius: 25px;
+  overflow: hidden;
+  position: relative;
+  margin-top: 30px;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+}
+
+.hero-content h1 {
+  font-family: "Outfit", sans-serif;
+  font-size: clamp(35px, 5vw, 62px);
+  font-weight: 900;
+  line-height: 1.1;
+  margin: 15px 0;
+  letter-spacing: -2px;
+}
+
+.hero-content h1 span {
+  color: var(--purple-light);
+}
+
+.hero-content p {
+  color: var(--text-soft);
+  max-width: 530px;
+  margin: 15px 0 25px;
+}
+
+.hero-content .hero-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hero-visual {
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.hero-image-card,
+.hero-image-placeholder {
+  width: min(100%, 330px);
+  min-height: 260px;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(192, 132, 252, 0.3), transparent 50%),
+    linear-gradient(145deg, #32204c, #140e22);
+  border: 1px solid rgba(192, 132, 252, 0.3);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Outfit", sans-serif;
+  font-size: 27px;
+  font-weight: 900;
+  color: var(--purple-light);
+  text-align: center;
+}
+
+.floating-tag {
+  position: absolute;
+  background: rgba(33, 26, 50, 0.95);
+  border: 1px solid var(--border);
+  padding: 10px 16px;
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+}
+
+.tag-one {
+  top: 20px;
+  right: 0;
+}
+
+.tag-two {
+  bottom: 20px;
+  left: 0;
+}
+
+/* 8. GENRES */
+.genre-container,
+.genre-grid,
+.genres-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.genre-btn,
+[data-genre] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  border-radius: 30px;
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: var(--transition);
+}
+
+.genre-btn:hover,
+[data-genre]:hover,
+[data-genre].active {
+  color: white;
+  background: linear-gradient(135deg, var(--purple), #8b35d7);
+  border-color: var(--purple);
+  transform: translateY(-2px);
+}
+
+/* 9. LIBRARY TOOLBAR */
+.library-toolbar,
+.library-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 25px;
+}
+
+.search-box {
+  flex: 1;
+  min-width: 200px;
+}
+
+#searchInput,
+#genreFilter,
+#languageFilter,
+select,
+input,
+textarea {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  outline: none;
+}
+
+#searchInput {
+  width: 100%;
+  padding: 13px 16px;
+}
+
+#genreFilter,
+#languageFilter {
+  min-width: 145px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--purple-light);
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.12);
+}
+
+select option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* 10. ANIME GRID */
+.anime-grid,
+#animeGrid,
+#continueGrid,
+#watchlistGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.anime-card {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: var(--transition);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+}
+
+.anime-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(192, 132, 252, 0.5);
+  box-shadow: 0 16px 35px rgba(0, 0, 0, 0.28);
+}
+
+.anime-poster {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  position: relative;
+  background: linear-gradient(135deg, #32204c, #171225);
+}
+
+.anime-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.anime-card:hover .anime-poster img {
+  transform: scale(1.05);
+}
+
+.anime-poster-placeholder {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: "Outfit", sans-serif;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--purple-light);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(192, 132, 252, 0.2), transparent 50%),
+    linear-gradient(135deg, #32204c, #171225);
+}
+
+.anime-card-content {
+  padding: 16px;
+}
+
+.anime-card-content h3 {
+  font-family: "Outfit", sans-serif;
+  font-size: 17px;
+  margin-bottom: 7px;
+  line-height: 1.4;
+}
+
+.anime-card-content p {
+  font-size: 12px;
+  color: var(--text-soft);
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.anime-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.anime-tags span {
+  background: rgba(168, 85, 247, 0.12);
+  color: var(--purple-light);
+  border: 1px solid rgba(168, 85, 247, 0.18);
+  border-radius: 20px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.anime-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.anime-card-actions button {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  padding: 9px 8px;
+  border-radius: 9px;
+  font-weight: 700;
+}
+
+.watchlist-btn {
+  background: var(--surface-light);
+  color: var(--pink);
+  border: 1px solid rgba(236, 72, 153, 0.2);
+}
+
+.watchlist-btn:hover {
+  background: rgba(236, 72, 153, 0.13);
+}
+
+.empty-message {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--text-soft);
+  padding: 35px 15px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 15px;
+}
+
+/* 11. CONTINUE WATCHING */
+#continueGrid .anime-card,
+#watchlistGrid .anime-card {
+  padding: 0;
+}
+
+.continue-watch-btn {
+  color: white;
+  background: linear-gradient(135deg, var(--purple), #8b35d7);
+  border-radius: 9px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+/* 12. PLAYER */
+.player-section,
+#player {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 24px;
+  overflow: hidden;
+}
+
+.player-container {
+  width: 100%;
+}
+
+#animeVideo {
+  width: 100%;
+  max-height: 650px;
+  aspect-ratio: 16 / 9;
+  display: block;
+  background: #000;
+  border-radius: 14px;
+  object-fit: contain;
+}
+
+#playerTitle {
+  font-family: "Outfit", sans-serif;
+  font-size: 25px;
+  margin: 20px 0 8px;
+}
+
+#playerDescription {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+#nowPlayingTitle {
+  color: var(--purple-light);
+  font-weight: 700;
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+#episodeSelect,
+#subtitleSelect {
+  min-width: 160px;
+  padding: 11px 14px;
+}
+
+#playerMessage,
+#subtitleStatus {
+  font-size: 12px;
+  color: var(--text-soft);
+  margin-top: 10px;
+}
+
+video::cue {
+  color: white;
+  background: rgba(0, 0, 0, 0.75);
+  font-size: 1.05em;
+}
+
+/* 13. AUTH SECTION */
+.auth-section,
+#account {
+  max-width: 650px;
+  margin: 30px auto;
+  padding: 30px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.auth-section h2,
+#account h2 {
+  text-align: center;
+}
+
+.auth-form {
+  display: grid;
+  gap: 14px;
+}
+
+.auth-form input,
+#account input {
+  width: 100%;
+  padding: 13px 15px;
+  margin-bottom: 10px;
+}
+
+.auth-form button,
+#account button {
+  margin: 5px 5px 5px 0;
+}
+
+#accountMessage {
+  color: var(--purple-light);
+  font-size: 13px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 14. ADMIN DASHBOARD */
+#adminDashboard,
+.admin-dashboard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px;
+  margin: 35px 0;
+}
+
+#adminDashboard h2,
+.admin-dashboard h2 {
+  color: var(--purple-light);
+}
+
+#uploadForm {
+  display: grid;
+  gap: 15px;
+}
+
+#uploadForm input,
+#uploadForm select,
+#uploadForm textarea {
+  width: 100%;
+  padding: 13px 15px;
+}
+
+#uploadForm input[type="file"] {
+  cursor: pointer;
+}
+
+#uploadForm input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--purple);
+}
+
+.genre-check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.genre-check-grid label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px;
+  background: var(--surface-light);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+#uploadMessage {
+  color: var(--purple-light);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* 15. FOOTER */
+footer {
+  margin-top: 60px;
+  padding: 35px 24px;
+  text-align: center;
+  background: #100d1b;
+  border-top: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+footer p {
+  margin: 5px 0;
+}
+
+footer span {
+  color: var(--purple-light);
+}
+
+/* 16. GENERAL UTILITIES */
+[hidden] {
+  display: none !important;
+}
+
+.text-purple {
+  color: var(--purple-light);
+}
+
+.text-pink {
+  color: var(--pink);
+}
+
+.glass {
+  background: rgba(23, 18, 37, 0.8);
+  backdrop-filter: blur(15px);
+  border: 1px solid var(--border);
+}
+
+.divider {
+  height: 1px;
+  width: 100%;
+  background: var(--border);
+  margin: 20px 0;
+}
+
+/* 17. SCROLLBAR */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #49315f;
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--purple);
+}
+
+/* 18. TABLET */
+@media (max-width: 1000px) {
+  .anime-grid,
+  #animeGrid,
+  #continueGrid,
+  #watchlistGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hero-section {
+    padding: 45px 30px;
+  }
+
+  nav,
+  #mainNav {
+    gap: 16px;
+  }
+}
+
+/* 19. MOBILE */
+@media (max-width: 700px) {
+  html {
+    scroll-padding-top: 75px;
+  }
+
+  main {
+    width: calc(100% - 28px);
+  }
+
+  section {
+    padding: 38px 0;
+  }
+
+  .header-container,
+  .header-inner {
+    min-height: 66px;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .logo,
+  .logo a {
+    font-size: 21px;
+  }
+
+  #menuBtn {
+    display: block;
+  }
+
+  nav,
+  #mainNav {
+    display: none;
+    position: absolute;
+    top: 66px;
+    left: 0;
+    right: 0;
+    padding: 18px;
+    background: rgba(16, 13, 27, 0.98);
+    border-bottom: 1px solid var(--border);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 15px;
+  }
+
+  #mainNav.open {
+    display: flex;
+  }
+
+  nav a,
+  #mainNav a {
+    padding: 8px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  #user {
+    display: none;
+  }
+
+  .header-actions button {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .hero-section {
+    grid-template-columns: 1fr;
+    padding: 35px 22px;
+    gap: 20px;
+    min-height: auto;
+    margin-top: 18px;
+  }
+
+  .hero-content h1 {
+    font-size: 39px;
+  }
+
+  .hero-visual {
+    min-height: 220px;
+  }
+
+  .hero-image-card,
+  .hero-image-placeholder {
+    min-height: 200px;
+  }
+
+  .library-toolbar,
+  .library-controls {
+    align-items: stretch;
+  }
+
+  #searchInput {
+    width: 100%;
+  }
+
+  #genreFilter,
+  #languageFilter {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .anime-grid,
+  #animeGrid,
+  #continueGrid,
+  #watchlistGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .anime-card-content {
+    padding: 11px;
+  }
+
+  .anime-card-content h3 {
+    font-size: 14px;
+  }
+
+  .anime-card-content p {
+    font-size: 11px;
+  }
+
+  .anime-card-actions {
+    flex-direction: column;
+  }
+
+  .anime-card-actions button {
+    width: 100%;
+  }
+
+  .player-section,
+  #player {
+    padding: 14px;
+  }
+
+  #playerTitle {
+    font-size: 20px;
+  }
+
+  .player-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #episodeSelect,
+  #subtitleSelect {
+    width: 100%;
+  }
+
+  .auth-section,
+  #account {
+    padding: 20px;
+  }
+
+  .genre-check-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #adminDashboard,
+  .admin-dashboard {
+    padding: 18px;
+  }
+}
+
+/* 20. SMALL MOBILE */
+@media (max-width: 380px) {
+  .anime-grid,
+  #animeGrid,
+  #continueGrid,
+  #watchlistGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .anime-card-content {
+    padding: 9px;
+  }
+
+  .anime-tags span {
+    font-size: 9px;
+    padding: 3px 7px;
+  }
+
+  .hero-content h1 {
+    font-size: 33px;
+  }
+
+  .header-actions button {
+    padding: 7px 8px;
+  }
+}
+
+/* 21. REDUCED MOTION */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
