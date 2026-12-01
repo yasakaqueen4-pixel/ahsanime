@@ -1,11 +1,11 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#090711">
-  <meta name="description" content="AnimeNoona - Discover and watch your favourite anime.">
+  <meta name="description" content="AnimeNoona - Watch your favourite anime episodes with subtitles.">
   <title>AnimeNoona — Anime Streaming</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -47,15 +47,9 @@
 
   <main>
 
-    <!-- HERO -->
+    <!-- SIMPLE HERO -->
     <section id="home" class="hero-section">
       <div class="hero-content">
-        <span class="hero-tag">WELCOME TO ANIMENOONA</span>
-
-        <h1>
-          Your Next Anime<br>
-          <span>Adventure Starts Here</span>
-        </h1>
 
         <p>
           Discover amazing anime, explore your favourite genres,
@@ -71,14 +65,7 @@
             Watch Anime
           </button>
         </div>
-      </div>
 
-      <div class="hero-image">
-        <img
-          src="./assets/featured-anime.jpg"
-          alt="Featured anime"
-          onerror="this.style.display='none'"
-        >
       </div>
     </section>
 
@@ -169,6 +156,7 @@
       </div>
 
       <div class="player-container">
+
         <div class="video-wrapper">
           <video
             id="animeVideo"
@@ -176,6 +164,12 @@
             playsinline
             preload="metadata"
           >
+            <track
+              id="subtitleTrack"
+              kind="subtitles"
+              label="Subtitles"
+              srclang="en"
+            >
             Your browser does not support HTML video.
           </video>
         </div>
@@ -185,6 +179,7 @@
           <p id="nowPlayingTitle">Nothing is playing</p>
 
           <div class="player-controls">
+
             <div class="control-group">
               <label for="episodeSelect">Episode</label>
               <select id="episodeSelect">
@@ -193,7 +188,7 @@
             </div>
 
             <div class="control-group">
-              <label for="subtitleSelect">Subtitles</label>
+              <label for="subtitleSelect">Subtitles / CC</label>
               <select id="subtitleSelect">
                 <option value="off">Off</option>
                 <option value="ja">Japanese</option>
@@ -202,10 +197,11 @@
                 <option value="hi-Latn">Hindi (Hinglish)</option>
               </select>
             </div>
+
           </div>
 
-          <p id="subtitleStatus" class="status-message"></p>
-          <p id="playerMessage" class="status-message"></p>
+          <p id="subtitleStatus" class="status-message" aria-live="polite"></p>
+          <p id="playerMessage" class="status-message" aria-live="polite"></p>
         </div>
       </div>
     </section>
@@ -377,8 +373,8 @@
     </div>
   </footer>
 
-  <!-- APP SCRIPT -->
   <script type="module" src="./app.js"></script>
 
 </body>
 </html>
+```
