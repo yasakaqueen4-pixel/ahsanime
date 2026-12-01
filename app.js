@@ -1,9 +1,11 @@
 
 /* =========================================================
-   ANIMENOONA ♡ — COMPLETE APP.JS
-   Premium Anime Website
-   Supabase Auth + Anime Library + Player + Episodes
-   Watchlist + Continue Watching + Subtitles + Admin Upload
+   ANIMENOONA — COMPLETE APP.JS
+   Supabase Authentication
+   Anime Library + Search + Filters
+   Watchlist + Continue Watching
+   Video Player + Episodes + Subtitles
+   Admin Dashboard + Video/Poster Upload
 ========================================================= */
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -22,7 +24,7 @@ const STORAGE_BUCKET = "anime-media";
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 /* =========================================================
-   2. HTML ELEMENTS
+   2. DOM ELEMENTS
 ========================================================= */
 
 const $ = (id) => document.getElementById(id);
@@ -30,8 +32,8 @@ const $ = (id) => document.getElementById(id);
 const el = {
   menuBtn: $("menuBtn"),
   mainNav: $("mainNav"),
-  user: $("user"),
   logoutBtn: $("logoutBtn"),
+  user: $("user"),
 
   exploreBtn: $("exploreBtn"),
   heroWatchBtn: $("heroWatchBtn"),
@@ -57,12 +59,10 @@ const el = {
   password: $("password"),
   confirmPassword: $("confirmPassword"),
   newPassword: $("newPassword"),
-
   loginBtn: $("loginBtn"),
   signupBtn: $("signupBtn"),
   forgotPasswordBtn: $("forgotPasswordBtn"),
   resetPasswordBtn: $("resetPasswordBtn"),
-
   accountMessage: $("accountMessage"),
 
   adminDashboard: $("adminDashboard"),
@@ -101,16 +101,14 @@ const state = {
   anime: [],
   user: null,
   isAdmin: false,
-
   currentAnime: null,
   currentEpisode: null,
 
   watchlist: readJSON("animenoona_watchlist", []),
   history: readJSON("animenoona_history", []),
-  subtitles: readJSON("animenoona_episode_subtitles", []),
 
-  recoveryMode: false,
-  authSubscription: null
+  subtitles: readJSON("animenoona_episode_subtitles", []),
+  recoveryMode: false
 };
 
 /* =========================================================
@@ -121,17 +119,17 @@ function say(element, message, error = false) {
   if (!element) return;
 
   element.textContent = message;
-  element.style.color = error ? "#fb7185" : "#c084fc";
+  element.style.color = error ? "#fb7185" : "#a78bfa";
 }
 
 function escapeHTML(value = "") {
-  return String(value).replace(/[&<>"']/g, (char) => ({
+  return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
-  })[char]);
+  })[character]);
 }
 
 function scrollToSection(id) {
@@ -153,41 +151,30 @@ function normalizeTitle(value = "") {
   return String(value).toLowerCase().trim().replace(/\s+/g, " ");
 }
 
-function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+function getAnimeKey(title) {
+  return slug(title);
 }
 
-function setButtonLoading(button, loading, message = "Please wait...") {
+function setButtonLoading(button, loading, text = "Please wait...") {
   if (!button) return;
 
   if (loading) {
     button.dataset.originalText = button.textContent;
-    button.textContent = message;
+    button.textContent = text;
     button.disabled = true;
   } else {
-    button.textContent =
-      button.dataset.originalText || button.textContent;
-
+    button.textContent = button.dataset.originalText || button.textContent;
     button.disabled = false;
     delete button.dataset.originalText;
   }
 }
 
-function getSelectedGenres() {
-  return [...document.querySelectorAll(
-    'input[name="uploadGenre"]:checked'
-  )].map((input) => input.value);
-}
-
-function splitGenres(value = "") {
-  return String(value)
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 /* =========================================================
-   5. LANGUAGE HELPERS
+   5. LANGUAGE SYSTEM
 ========================================================= */
 
 function languageCode(language = "") {
@@ -211,10 +198,10 @@ function languageLabel(language = "") {
   const code = languageCode(language);
 
   const labels = {
-    "hi-Latn": "🇮🇳 Hindi (Hinglish)",
-    "hi": "🇮🇳 Hindi (देवनागरी)",
-    "en": "🇬🇧 English",
-    "ja": "🇯🇵 Japanese"
+    "hi-Latn": "Hindi (Hinglish)",
+    "hi": "Hindi (देवनागरी)",
+    "en": "English",
+    "ja": "Japanese"
   };
 
   return labels[code] || language;
@@ -235,7 +222,7 @@ function normalizeRow(row) {
     description: row.description || "",
     episode: Number(row.episode || 1),
     genre: row.genre || "Anime",
-    language: row.language || "Original",
+    language: row.language || "Japanese",
     video_url: row.video_url || "",
     poster_url: row.poster_url || "",
     created_at: row.created_at || ""
@@ -250,54 +237,45 @@ function groupAnime(rows) {
 
     if (!groups.has(key)) {
       groups.set(key, {
-        key: slug(row.title),
+        key: getAnimeKey(row.title),
         title: row.title,
         description: row.description,
         genre: row.genre,
+        language: row.language,
         poster_url: row.poster_url,
         episodes: []
       });
     }
 
-    const group = groups.get(key);
+    const anime = groups.get(key);
+    anime.episodes.push(row);
 
-    group.episodes.push(row);
-
-    if (!group.poster_url && row.poster_url) {
-      group.poster_url = row.poster_url;
+    if (!anime.poster_url && row.poster_url) {
+      anime.poster_url = row.poster_url;
     }
 
-    if (!group.description && row.description) {
-      group.description = row.description;
-    }
-
-    if (!group.genre && row.genre) {
-      group.genre = row.genre;
+    if (!anime.description && row.description) {
+      anime.description = row.description;
     }
   });
 
   return [...groups.values()]
     .map((anime) => {
-      anime.episodes.sort(
-        (a, b) => a.episode - b.episode
-      );
-
+      anime.episodes.sort((a, b) => a.episode - b.episode);
       return anime;
     })
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /* =========================================================
-   7. AUTHENTICATION + ADMIN
+   7. AUTHENTICATION + ADMIN CHECK
 ========================================================= */
 
 function updateAuthUI() {
   const loggedIn = Boolean(state.user);
 
   if (el.user) {
-    el.user.textContent = loggedIn
-      ? state.user.email
-      : "Guest";
+    el.user.textContent = loggedIn ? state.user.email : "Guest";
   }
 
   if (el.logoutBtn) {
@@ -331,27 +309,20 @@ async function checkAdmin(user) {
 
   } catch (error) {
     console.error("Admin verification error:", error);
-
     state.isAdmin = false;
-
-    say(
-      el.accountMessage,
-      "Admin verification failed. Check admin_users permissions.",
-      true
-    );
   }
 
   updateAuthUI();
 }
 
-async function refreshUser(user) {
+async function setCurrentUser(user) {
   state.user = user || null;
 
   await checkAdmin(state.user);
 }
 
 /* =========================================================
-   8. LOGIN + SIGNUP
+   8. SIGNUP + LOGIN
 ========================================================= */
 
 async function account(mode) {
@@ -359,7 +330,7 @@ async function account(mode) {
   const password = el.password?.value || "";
 
   if (!email || !password) {
-    say(el.accountMessage, "Enter email and password.", true);
+    say(el.accountMessage, "Enter your email and password.", true);
     return;
   }
 
@@ -369,16 +340,20 @@ async function account(mode) {
   }
 
   if (password.length < 6) {
-    say(
-      el.accountMessage,
-      "Password must contain at least 6 characters.",
-      true
-    );
+    say(el.accountMessage, "Password must be at least 6 characters.", true);
     return;
   }
 
-  const button =
-    mode === "login" ? el.loginBtn : el.signupBtn;
+  if (mode === "signup") {
+    const confirm = el.confirmPassword?.value || "";
+
+    if (password !== confirm) {
+      say(el.accountMessage, "Passwords do not match.", true);
+      return;
+    }
+  }
+
+  const button = mode === "login" ? el.loginBtn : el.signupBtn;
 
   setButtonLoading(button, true);
 
@@ -402,37 +377,29 @@ async function account(mode) {
     if (mode === "signup" && !result.data.session) {
       say(
         el.accountMessage,
-        "Account created! Check your email to confirm your account."
+        "Account created. Check your email to confirm your account."
       );
     } else {
-      await refreshUser(result.data.user);
+      await setCurrentUser(result.data.user);
 
       say(
         el.accountMessage,
         mode === "login"
-          ? "Login successful! Welcome to AnimeNoona."
+          ? "Login successful!"
           : "Account created successfully!"
       );
 
       if (el.password) el.password.value = "";
+      if (el.confirmPassword) el.confirmPassword.value = "";
     }
 
   } catch (error) {
-    console.error("Account error:", error);
-
-    say(
-      el.accountMessage,
-      error.message || "Account operation failed.",
-      true
-    );
+    console.error("Authentication error:", error);
+    say(el.accountMessage, error.message || "Authentication failed.", true);
   } finally {
     setButtonLoading(button, false);
   }
 }
-
-/* =========================================================
-   9. LOGOUT
-========================================================= */
 
 async function logout() {
   try {
@@ -442,66 +409,45 @@ async function logout() {
 
     state.user = null;
     state.isAdmin = false;
+    state.currentAnime = null;
+    state.currentEpisode = null;
 
     updateAuthUI();
-
     say(el.accountMessage, "You have been logged out.");
 
   } catch (error) {
-    console.error("Logout error:", error);
-
-    say(
-      el.accountMessage,
-      error.message || "Logout failed.",
-      true
-    );
+    say(el.accountMessage, error.message || "Logout failed.", true);
   }
 }
 
 /* =========================================================
-   10. PASSWORD RESET
+   9. PASSWORD RESET
 ========================================================= */
 
 async function sendPasswordReset() {
   const email = el.email?.value.trim() || "";
 
   if (!isValidEmail(email)) {
-    say(
-      el.accountMessage,
-      "Enter your valid email address first.",
-      true
-    );
+    say(el.accountMessage, "Enter a valid email address first.", true);
     return;
   }
 
-  setButtonLoading(
-    el.forgotPasswordBtn,
-    true,
-    "Sending..."
-  );
+  setButtonLoading(el.forgotPasswordBtn, true, "Sending...");
 
   try {
     const redirectTo =
       window.location.origin + window.location.pathname;
 
-    const { error } = await db.auth.resetPasswordForEmail(
-      email,
-      { redirectTo }
-    );
+    const { error } = await db.auth.resetPasswordForEmail(email, {
+      redirectTo
+    });
 
     if (error) throw error;
 
-    say(
-      el.accountMessage,
-      "Password reset link sent! Check your email."
-    );
+    say(el.accountMessage, "Password reset link sent. Check your email.");
 
   } catch (error) {
-    say(
-      el.accountMessage,
-      error.message || "Could not send reset email.",
-      true
-    );
+    say(el.accountMessage, error.message || "Could not send reset email.", true);
   } finally {
     setButtonLoading(el.forgotPasswordBtn, false);
   }
@@ -512,65 +458,44 @@ async function updatePassword() {
   const confirm = el.confirmPassword?.value || "";
 
   if (password.length < 6) {
-    say(
-      el.accountMessage,
-      "New password must be at least 6 characters.",
-      true
-    );
+    say(el.accountMessage, "New password must be at least 6 characters.", true);
     return;
   }
 
   if (password !== confirm) {
-    say(
-      el.accountMessage,
-      "Passwords do not match.",
-      true
-    );
+    say(el.accountMessage, "Passwords do not match.", true);
     return;
   }
 
-  setButtonLoading(
-    el.resetPasswordBtn,
-    true,
-    "Updating..."
-  );
+  setButtonLoading(el.resetPasswordBtn, true, "Updating...");
 
   try {
-    const { error } = await db.auth.updateUser({
-      password
-    });
+    const { error } = await db.auth.updateUser({ password });
 
     if (error) throw error;
 
-    say(
-      el.accountMessage,
-      "Password updated successfully!"
-    );
+    say(el.accountMessage, "Password updated successfully!");
 
-    if (el.newPassword) el.newPassword.value = "";
-    if (el.confirmPassword) el.confirmPassword.value = "";
+    el.newPassword.value = "";
+    el.confirmPassword.value = "";
 
     state.recoveryMode = false;
 
   } catch (error) {
-    say(
-      el.accountMessage,
-      error.message || "Password update failed.",
-      true
-    );
+    say(el.accountMessage, error.message || "Password update failed.", true);
   } finally {
     setButtonLoading(el.resetPasswordBtn, false);
   }
 }
 
 /* =========================================================
-   11. LOAD ANIME FROM SUPABASE
+   10. LOAD ANIME FROM SUPABASE
 ========================================================= */
 
 async function loadAnime() {
   if (el.animeGrid) {
     el.animeGrid.innerHTML =
-      '<p class="empty-state">Loading anime collection...</p>';
+      '<div class="empty-state">Loading anime...</div>';
   }
 
   try {
@@ -585,12 +510,14 @@ async function loadAnime() {
     state.anime = groupAnime(state.rows);
 
     renderAnime();
-    renderContinue();
     renderWatchlist();
+    renderContinue();
 
     say(
-      el.animeCount,
-      `${state.anime.length} Anime`
+      el.playerMessage,
+      state.anime.length
+        ? `${state.anime.length} anime loaded.`
+        : "No anime uploaded yet."
     );
 
   } catch (error) {
@@ -598,115 +525,78 @@ async function loadAnime() {
 
     if (el.animeGrid) {
       el.animeGrid.innerHTML =
-        '<p class="empty-state">Could not load anime. Check Supabase connection and table permissions.</p>';
+        '<div class="empty-state">Could not load anime. Check your Supabase table and permissions.</div>';
     }
 
-    say(
-      el.animeCount,
-      error.message || "Anime loading failed.",
-      true
-    );
+    say(el.playerMessage, error.message || "Could not load anime.", true);
   }
 }
 
 /* =========================================================
-   12. SEARCH + GENRE FILTER
+   11. SEARCH + FILTER
 ========================================================= */
 
 function getFilteredAnime() {
-  const search =
-    el.searchInput?.value.toLowerCase().trim() || "";
-
-  const selectedGenre =
-    el.genreFilter?.value || "all";
+  const search = el.searchInput?.value.toLowerCase().trim() || "";
+  const genre = el.genreFilter?.value || "all";
 
   return state.anime.filter((anime) => {
-    const searchText = [
-      anime.title,
-      anime.description,
-      anime.genre
-    ].join(" ").toLowerCase();
-
     const searchMatch =
-      !search || searchText.includes(search);
-
-    const genres = splitGenres(anime.genre);
+      !search ||
+      anime.title.toLowerCase().includes(search) ||
+      anime.description.toLowerCase().includes(search) ||
+      anime.genre.toLowerCase().includes(search) ||
+      anime.language.toLowerCase().includes(search);
 
     const genreMatch =
-      selectedGenre.toLowerCase() === "all" ||
-      genres.some(
-        (genre) =>
-          genre.toLowerCase() === selectedGenre.toLowerCase()
-      );
+      genre === "all" ||
+      anime.genre.toLowerCase().includes(genre.toLowerCase()) ||
+      anime.language.toLowerCase() === genre.toLowerCase();
 
     return searchMatch && genreMatch;
   });
 }
 
 /* =========================================================
-   13. ANIME CARDS
+   12. ANIME CARDS
 ========================================================= */
 
 function animeCard(anime) {
   const saved = state.watchlist.includes(anime.key);
 
   const poster = anime.poster_url
-    ? `
-      <img
-        src="${escapeHTML(anime.poster_url)}"
-        alt="${escapeHTML(anime.title)} poster"
-        loading="lazy"
-      >
-    `
-    : `
-      <div class="poster-placeholder">
-        ♡ ${escapeHTML(anime.title)}
-      </div>
-    `;
+    ? `<img src="${escapeHTML(anime.poster_url)}"
+         alt="${escapeHTML(anime.title)} poster"
+         loading="lazy">`
+    : "";
 
   return `
     <article class="anime-card">
-
       <div class="anime-poster">
         ${poster}
       </div>
 
-      <div class="anime-card-content">
-
+      <div class="anime-info">
         <h3>${escapeHTML(anime.title)}</h3>
 
-        <div class="anime-tags">
-          ${splitGenres(anime.genre)
-            .map((genre) => `<span>${escapeHTML(genre)}</span>`)
-            .join("")}
-
-          <span>${anime.episodes.length} Episodes</span>
-        </div>
-
         <p>
-          ${escapeHTML(anime.description)}
+          ${escapeHTML(anime.genre)} ·
+          ${anime.episodes.length} Episode(s)
         </p>
 
-        <div class="anime-card-actions">
+        <button
+          type="button"
+          data-action="watch"
+          data-key="${escapeHTML(anime.key)}">
+          ▶ Watch Now
+        </button>
 
-          <button
-            type="button"
-            data-action="watch"
-            data-key="${escapeHTML(anime.key)}"
-          >
-            ▶ Watch Now
-          </button>
-
-          <button
-            type="button"
-            data-action="save"
-            data-key="${escapeHTML(anime.key)}"
-          >
-            ${saved ? "♥ Saved" : "♡ Watchlist"}
-          </button>
-
-        </div>
-
+        <button
+          type="button"
+          data-action="save"
+          data-key="${escapeHTML(anime.key)}">
+          ${saved ? "♥ Saved" : "♡ Watchlist"}
+        </button>
       </div>
     </article>
   `;
@@ -718,38 +608,30 @@ function renderAnime() {
   const list = getFilteredAnime();
 
   if (el.animeCount) {
-    el.animeCount.textContent =
-      `${list.length} Anime`;
+    el.animeCount.textContent = `${list.length} Anime`;
   }
 
   el.animeGrid.innerHTML = list.length
     ? list.map(animeCard).join("")
-    : '<p class="empty-state">No anime found. Try another search or genre.</p>';
+    : '<div class="empty-state">No anime found.</div>';
 }
 
 function findAnime(key) {
-  return state.anime.find(
-    (anime) => anime.key === key
-  );
+  return state.anime.find((anime) => anime.key === key);
 }
 
 /* =========================================================
-   14. WATCHLIST
+   13. WATCHLIST
 ========================================================= */
 
 function toggleWatchlist(key) {
   if (state.watchlist.includes(key)) {
-    state.watchlist = state.watchlist.filter(
-      (item) => item !== key
-    );
+    state.watchlist = state.watchlist.filter((item) => item !== key);
   } else {
     state.watchlist.push(key);
   }
 
-  saveJSON(
-    "animenoona_watchlist",
-    state.watchlist
-  );
+  saveJSON("animenoona_watchlist", state.watchlist);
 
   renderAnime();
   renderWatchlist();
@@ -764,133 +646,100 @@ function renderWatchlist() {
 
   el.watchlistGrid.innerHTML = list.length
     ? list.map(animeCard).join("")
-    : '<p class="empty-state">Your watchlist is empty. Save your favourite anime here.</p>';
+    : '<div class="empty-state">Your watchlist is empty.</div>';
 }
 
 /* =========================================================
-   15. CONTINUE WATCHING
+   14. CONTINUE WATCHING
 ========================================================= */
 
 function saveHistory(anime, episode) {
-  const item = {
+  state.history = state.history.filter(
+    (item) => item.key !== anime.key
+  );
+
+  state.history.unshift({
     key: anime.key,
-    title: anime.title,
     episode: episode.episode,
     updated: Date.now()
-  };
+  });
 
-  state.history = state.history.filter(
-    (entry) => entry.key !== anime.key
-  );
-
-  state.history.unshift(item);
   state.history = state.history.slice(0, 20);
 
-  saveJSON(
-    "animenoona_history",
-    state.history
-  );
+  saveJSON("animenoona_history", state.history);
 }
 
 function renderContinue() {
   if (!el.continueGrid) return;
 
   const list = state.history
-    .map((entry) => {
-      const anime = findAnime(entry.key);
-
+    .map((item) => {
+      const anime = findAnime(item.key);
       if (!anime) return null;
 
       return {
         ...anime,
-        lastEpisode: entry.episode
+        lastEpisode: item.episode
       };
     })
     .filter(Boolean);
 
-  if (!list.length) {
-    el.continueGrid.innerHTML =
-      '<p class="empty-state">Your watching history will appear here.</p>';
-    return;
-  }
+  el.continueGrid.innerHTML = list.length
+    ? list.map((anime) => `
+        <article class="anime-card">
+          <div class="anime-poster">
+            ${anime.poster_url
+              ? `<img src="${escapeHTML(anime.poster_url)}"
+                   alt="${escapeHTML(anime.title)}"
+                   loading="lazy">`
+              : ""}
+          </div>
 
-  el.continueGrid.innerHTML = list.map((anime) => `
-    <article class="anime-card">
+          <div class="anime-info">
+            <h3>${escapeHTML(anime.title)}</h3>
+            <p>Episode ${anime.lastEpisode}</p>
 
-      <div class="anime-poster">
-        ${anime.poster_url
-          ? `<img src="${escapeHTML(anime.poster_url)}" alt="${escapeHTML(anime.title)}" loading="lazy">`
-          : ""}
-      </div>
-
-      <div class="anime-card-content">
-
-        <h3>${escapeHTML(anime.title)}</h3>
-
-        <p>Continue Episode ${anime.lastEpisode}</p>
-
-        <div class="anime-card-actions">
-          <button
-            type="button"
-            data-action="continue"
-            data-key="${escapeHTML(anime.key)}"
-            data-episode="${anime.lastEpisode}"
-          >
-            ▶ Continue Watching
-          </button>
-        </div>
-
-      </div>
-    </article>
-  `).join("");
+            <button
+              type="button"
+              data-action="continue"
+              data-key="${escapeHTML(anime.key)}"
+              data-episode="${anime.lastEpisode}">
+              ▶ Continue
+            </button>
+          </div>
+        </article>
+      `).join("")
+    : '<div class="empty-state">No recently watched anime.</div>';
 }
 
 /* =========================================================
-   16. ANIME PLAYER + EPISODES
+   15. VIDEO PLAYER
 ========================================================= */
 
 function watchAnime(key, episodeNumber = null) {
   const anime = findAnime(key);
-
   if (!anime) return;
 
   state.currentAnime = anime;
 
-  if (el.playerTitle) {
-    el.playerTitle.textContent = anime.title;
-  }
-
   if (el.playerDescription) {
     el.playerDescription.textContent =
-      anime.description || "Enjoy your anime.";
-  }
-
-  if (!anime.episodes.length) {
-    say(
-      el.playerMessage,
-      "No episodes available for this anime yet.",
-      true
-    );
-
-    scrollToSection("player");
-    return;
+      anime.description || "Enjoy watching your anime.";
   }
 
   if (el.episodeSelect) {
-    el.episodeSelect.innerHTML =
-      anime.episodes.map((episode, index) => `
-        <option value="${index}">
-          Episode ${episode.episode}
-        </option>
-      `).join("");
+    el.episodeSelect.innerHTML = anime.episodes.map((episode, index) => `
+      <option value="${index}">
+        Episode ${episode.episode}
+      </option>
+    `).join("");
   }
 
   let index = 0;
 
   if (episodeNumber !== null) {
     const found = anime.episodes.findIndex(
-      (episode) =>
-        Number(episode.episode) === Number(episodeNumber)
+      (episode) => Number(episode.episode) === Number(episodeNumber)
     );
 
     if (found >= 0) index = found;
@@ -907,34 +756,28 @@ function watchAnime(key, episodeNumber = null) {
 function clearVideoTracks() {
   if (!el.animeVideo) return;
 
-  el.animeVideo.querySelectorAll("track").forEach(
-    (track) => track.remove()
-  );
+  el.animeVideo.querySelectorAll("track").forEach((track) => {
+    track.remove();
+  });
 
   try {
     for (const track of el.animeVideo.textTracks) {
       track.mode = "disabled";
     }
   } catch (error) {
-    console.warn("Subtitle cleanup error:", error);
+    console.warn("Subtitle track cleanup:", error);
   }
 }
 
 function playEpisode(index) {
   const anime = state.currentAnime;
-
   if (!anime) return;
 
   const episode = anime.episodes[Number(index)];
-
   if (!episode) return;
 
   if (!episode.video_url) {
-    say(
-      el.playerMessage,
-      "Video URL is missing for this episode.",
-      true
-    );
+    say(el.playerMessage, "Video URL is missing.", true);
     return;
   }
 
@@ -948,30 +791,26 @@ function playEpisode(index) {
     el.animeVideo.load();
   }
 
-  if (el.nowPlayingTitle) {
-    el.nowPlayingTitle.textContent =
-      `Episode ${episode.episode}`;
-  }
-
   if (el.playerTitle) {
     el.playerTitle.textContent =
-      `${anime.title} — Episode ${episode.episode}`;
+      `${anime.title} - Episode ${episode.episode}`;
+  }
+
+  if (el.nowPlayingTitle) {
+    el.nowPlayingTitle.textContent =
+      `Now Playing: Episode ${episode.episode}`;
   }
 
   saveHistory(anime, episode);
-
   loadSubtitleOptions();
 
-  say(
-    el.playerMessage,
-    "Episode loaded. Press play to start watching."
-  );
+  say(el.playerMessage, "Episode loaded. Press play to watch.");
 
   renderContinue();
 }
 
 /* =========================================================
-   17. SUBTITLE SYSTEM
+   16. SUBTITLE SYSTEM
 ========================================================= */
 
 function getEpisodeSubtitles(anime, episode) {
@@ -992,21 +831,21 @@ function loadSubtitleOptions() {
   );
 
   el.subtitleSelect.innerHTML = `
-    <option value="off">Subtitles Off</option>
+    <option value="off">Off</option>
 
-    ${subtitles.map((item) => `
-      <option value="${escapeHTML(languageCode(item.language))}">
+    ${subtitles.map((item, index) => `
+      <option value="${index}">
         ${escapeHTML(languageLabel(item.language))}
       </option>
     `).join("")}
   `;
 
-  if (el.subtitleStatus) {
-    el.subtitleStatus.textContent = subtitles.length
-      ? "Available: " +
-        subtitles.map((item) => languageLabel(item.language)).join(", ")
-      : "No subtitles uploaded for this episode.";
-  }
+  say(
+    el.subtitleStatus,
+    subtitles.length
+      ? `${subtitles.length} subtitle language(s) available.`
+      : "No subtitles uploaded for this episode."
+  );
 }
 
 function applySubtitle() {
@@ -1026,16 +865,10 @@ function applySubtitle() {
     state.currentEpisode
   );
 
-  const subtitle = subtitles.find(
-    (item) => languageCode(item.language) === selected
-  );
+  const subtitle = subtitles[Number(selected)];
 
   if (!subtitle?.url) {
-    say(
-      el.subtitleStatus,
-      "Subtitle file is not available.",
-      true
-    );
+    say(el.subtitleStatus, "Subtitle file not found.", true);
     return;
   }
 
@@ -1048,16 +881,10 @@ function applySubtitle() {
   track.default = true;
 
   track.addEventListener("load", () => {
-    if (track.track) {
-      track.track.mode = "showing";
-    }
+    if (track.track) track.track.mode = "showing";
   });
 
   el.animeVideo.appendChild(track);
-
-  if (track.track) {
-    track.track.mode = "showing";
-  }
 
   say(
     el.subtitleStatus,
@@ -1066,305 +893,60 @@ function applySubtitle() {
 }
 
 /* =========================================================
-   18. SUPABASE STORAGE UPLOAD
-========================================================= */
-
-async function uploadToStorage(file, folder) {
-  if (!file) return null;
-
-  const extension =
-    file.name.split(".").pop().toLowerCase();
-
-  const uniqueId =
-    typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-  const safeName = `${uniqueId}.${extension}`;
-  const path = `${folder}/${safeName}`;
-
-  const { error } = await db.storage
-    .from(STORAGE_BUCKET)
-    .upload(path, file, {
-      cacheControl: "3600",
-      upsert: false,
-      contentType: file.type || undefined
-    });
-
-  if (error) throw error;
-
-  const { data } = db.storage
-    .from(STORAGE_BUCKET)
-    .getPublicUrl(path);
-
-  return {
-    url: data.publicUrl,
-    path
-  };
-}
-
-/* =========================================================
-   19. ADMIN ANIME UPLOAD
-========================================================= */
-
-async function uploadAnime(event) {
-  event.preventDefault();
-
-  if (!state.user || !state.isAdmin) {
-    say(
-      el.uploadMessage,
-      "Admin access required.",
-      true
-    );
-    return;
-  }
-
-  const title = el.uploadTitle?.value.trim() || "";
-  const description =
-    el.uploadDescription?.value.trim() || "";
-
-  const genres = getSelectedGenres();
-  const genre = genres.join(", ");
-
-  const episode = Number(
-    el.uploadEpisode?.value || 1
-  );
-
-  const videoFile = el.uploadVideo?.files?.[0];
-  const posterFile = el.uploadPoster?.files?.[0];
-
-  if (!title || !videoFile) {
-    say(
-      el.uploadMessage,
-      "Anime title and video file are required.",
-      true
-    );
-    return;
-  }
-
-  if (genres.length < 1 || genres.length > 6) {
-    say(
-      el.uploadMessage,
-      "Select at least 1 and no more than 6 genres.",
-      true
-    );
-    return;
-  }
-
-  if (!Number.isInteger(episode) || episode < 1) {
-    say(
-      el.uploadMessage,
-      "Enter a valid episode number.",
-      true
-    );
-    return;
-  }
-
-  const allowedVideoTypes = [
-    "video/mp4",
-    "video/webm",
-    "video/quicktime"
-  ];
-
-  if (!allowedVideoTypes.includes(videoFile.type)) {
-    say(
-      el.uploadMessage,
-      "Use MP4, WebM or MOV video files.",
-      true
-    );
-    return;
-  }
-
-  if (videoFile.size > 50 * 1024 * 1024) {
-    say(
-      el.uploadMessage,
-      "Video must be smaller than 50 MB.",
-      true
-    );
-    return;
-  }
-
-  if (posterFile) {
-    if (!posterFile.type.startsWith("image/")) {
-      say(
-        el.uploadMessage,
-        "Select a valid poster image.",
-        true
-      );
-      return;
-    }
-
-    if (posterFile.size > 5 * 1024 * 1024) {
-      say(
-        el.uploadMessage,
-        "Poster must be smaller than 5 MB.",
-        true
-      );
-      return;
-    }
-  }
-
-  setButtonLoading(
-    el.uploadForm?.querySelector('[type="submit"]'),
-    true,
-    "Uploading..."
-  );
-
-  let videoPath = null;
-  let posterPath = null;
-
-  try {
-    say(el.uploadMessage, "Uploading video to Supabase...");
-
-    const video = await uploadToStorage(
-      videoFile,
-      "videos"
-    );
-
-    videoPath = video.path;
-
-    let posterUrl = null;
-
-    if (posterFile) {
-      say(el.uploadMessage, "Uploading anime poster...");
-
-      const poster = await uploadToStorage(
-        posterFile,
-        "posters"
-      );
-
-      posterPath = poster.path;
-      posterUrl = poster.url;
-    }
-
-    say(el.uploadMessage, "Saving anime details...");
-
-    const { error } = await db
-      .from(DB_TABLE)
-      .insert({
-        title,
-        description,
-        episode,
-        genre,
-        language: "Original",
-        video_url: video.url,
-        poster_url: posterUrl
-      });
-
-    if (error) throw error;
-
-    say(
-      el.uploadMessage,
-      "Anime episode uploaded successfully!"
-    );
-
-    el.uploadForm?.reset();
-
-    await loadAnime();
-
-  } catch (error) {
-    console.error("Anime upload error:", error);
-
-    const paths = [
-      videoPath,
-      posterPath
-    ].filter(Boolean);
-
-    if (paths.length) {
-      await db.storage
-        .from(STORAGE_BUCKET)
-        .remove(paths);
-    }
-
-    say(
-      el.uploadMessage,
-      error.message || "Anime upload failed.",
-      true
-    );
-
-  } finally {
-    setButtonLoading(
-      el.uploadForm?.querySelector('[type="submit"]'),
-      false
-    );
-  }
-}
-
-/* =========================================================
-   20. ADMIN SUBTITLE UPLOAD PANEL
-   Added automatically inside Admin Dashboard.
+   17. ADMIN SUBTITLE PANEL
 ========================================================= */
 
 function createSubtitleAdminPanel() {
-  if (!el.adminDashboard) return;
-
-  if ($("subtitleAdminPanel")) return;
+  if (!el.adminDashboard || $("subtitleAdminPanel")) return;
 
   const panel = document.createElement("div");
-
   panel.id = "subtitleAdminPanel";
-  panel.className = "content-panel";
-
-  panel.style.marginTop = "25px";
+  panel.className = "admin-card";
 
   panel.innerHTML = `
-    <h3 class="subsection-title">
-      Subtitle Upload
-    </h3>
+    <h3>Upload Episode Subtitles</h3>
 
-    <div class="form-field">
-      <label for="subtitleAnime">Select Anime</label>
-      <select id="subtitleAnime">
+    <div class="form-group">
+      <label for="subtitleAnimeSelect">Select Anime</label>
+      <select id="subtitleAnimeSelect">
         <option value="">Select Anime</option>
       </select>
     </div>
 
-    <div class="form-field">
-      <label for="subtitleEpisode">Select Episode</label>
-      <select id="subtitleEpisode">
+    <div class="form-group">
+      <label for="subtitleEpisodeSelect">Select Episode</label>
+      <select id="subtitleEpisodeSelect">
         <option value="">Select Episode</option>
       </select>
     </div>
 
-    <div class="form-field">
-      <label for="subtitleLanguage">Subtitle Language</label>
-      <select id="subtitleLanguage">
-        <option value="Japanese">Japanese</option>
-        <option value="English">English</option>
-        <option value="Hindi">Hindi (देवनागरी)</option>
-        <option value="Hinglish">Hindi (Hinglish)</option>
+    <div class="form-group">
+      <label for="subtitleLanguageUpload">Subtitle Language</label>
+      <select id="subtitleLanguageUpload">
+        <option value="en">English</option>
+        <option value="ja">Japanese</option>
+        <option value="hi">Hindi (देवनागरी)</option>
+        <option value="hi-Latn">Hindi (Hinglish)</option>
       </select>
     </div>
 
-    <div class="form-field">
-      <label for="subtitleFile">WebVTT Subtitle File</label>
-      <input
-        type="file"
-        id="subtitleFile"
-        accept=".vtt,text/vtt"
-      >
+    <div class="form-group">
+      <label for="subtitleFileUpload">Subtitle File (.vtt)</label>
+      <input id="subtitleFileUpload" type="file" accept=".vtt,text/vtt">
     </div>
 
-    <button
-      type="button"
-      id="subtitleUploadButton"
-      class="upload-submit"
-    >
+    <button id="subtitleUploadButton" class="btn btn-primary" type="button">
       Upload Subtitle
     </button>
 
-    <p id="subtitleUploadMessage"></p>
-
-    <small>
-      Upload valid .vtt subtitle files for the selected episode.
-    </small>
+    <p id="subtitleUploadMessage" class="status-message"></p>
   `;
 
   el.adminDashboard.appendChild(panel);
 
-  $("subtitleAnime")?.addEventListener(
+  $("subtitleAnimeSelect")?.addEventListener(
     "change",
-    populateSubtitleEpisodes
+    populateSubtitleEpisodeSelect
   );
 
   $("subtitleUploadButton")?.addEventListener(
@@ -1372,19 +954,17 @@ function createSubtitleAdminPanel() {
     uploadSubtitle
   );
 
-  populateSubtitleAnime();
+  populateSubtitleAnimeSelect();
 }
 
-function populateSubtitleAnime() {
-  const select = $("subtitleAnime");
-
+function populateSubtitleAnimeSelect() {
+  const select = $("subtitleAnimeSelect");
   if (!select) return;
 
   const previous = select.value;
 
   select.innerHTML = `
     <option value="">Select Anime</option>
-
     ${state.anime.map((anime) => `
       <option value="${escapeHTML(anime.key)}">
         ${escapeHTML(anime.title)}
@@ -1396,27 +976,157 @@ function populateSubtitleAnime() {
     select.value = previous;
   }
 
-  populateSubtitleEpisodes();
+  populateSubtitleEpisodeSelect();
 }
 
-function populateSubtitleEpisodes() {
-  const anime = findAnime($("subtitleAnime")?.value || "");
-  const select = $("subtitleEpisode");
+function populateSubtitleEpisodeSelect() {
+  const animeSelect = $("subtitleAnimeSelect");
+  const episodeSelect = $("subtitleEpisodeSelect");
 
-  if (!select) return;
+  if (!episodeSelect) return;
+
+  const anime = findAnime(animeSelect?.value || "");
 
   if (!anime) {
-    select.innerHTML =
+    episodeSelect.innerHTML =
       '<option value="">Select Episode</option>';
     return;
   }
 
-  select.innerHTML = anime.episodes.map((episode) => `
+  episodeSelect.innerHTML = anime.episodes.map((episode) => `
     <option value="${episode.episode}">
       Episode ${episode.episode}
     </option>
   `).join("");
 }
+
+/* =========================================================
+   18. STORAGE UPLOAD
+========================================================= */
+
+async function uploadToStorage(file, folder) {
+  if (!file) return null;
+
+  const extension = file.name.split(".").pop().toLowerCase();
+  const uniqueName = `${Date.now()}-${crypto.randomUUID()}.${extension}`;
+  const path = `${folder}/${uniqueName}`;
+
+  const { error } = await db.storage
+    .from(STORAGE_BUCKET)
+    .upload(path, file, {
+      cacheControl: "3600",
+      upsert: false
+    });
+
+  if (error) throw error;
+
+  const { data } = db.storage
+    .from(STORAGE_BUCKET)
+    .getPublicUrl(path);
+
+  return data.publicUrl;
+}
+
+/* =========================================================
+   19. ADMIN VIDEO + POSTER UPLOAD
+========================================================= */
+
+async function uploadAnime(event) {
+  event.preventDefault();
+
+  if (!state.user || !state.isAdmin) {
+    say(el.uploadMessage, "Admin access required.", true);
+    return;
+  }
+
+  const title = el.uploadTitle?.value.trim();
+  const description = el.uploadDescription?.value.trim() || "";
+  const episode = Number(el.uploadEpisode?.value);
+  const videoFile = el.uploadVideo?.files?.[0];
+  const posterFile = el.uploadPoster?.files?.[0];
+
+  if (!title || !videoFile) {
+    say(el.uploadMessage, "Anime title and video are required.", true);
+    return;
+  }
+
+  const allowedVideoTypes = [
+    "video/mp4",
+    "video/webm",
+    "video/quicktime"
+  ];
+
+  if (!allowedVideoTypes.includes(videoFile.type)) {
+    say(el.uploadMessage, "Use MP4, WebM or MOV video files.", true);
+    return;
+  }
+
+  if (videoFile.size > 50 * 1024 * 1024) {
+    say(el.uploadMessage, "Video file must be under 50 MB.", true);
+    return;
+  }
+
+  if (posterFile && !posterFile.type.startsWith("image/")) {
+    say(el.uploadMessage, "Select a valid poster image.", true);
+    return;
+  }
+
+  if (posterFile && posterFile.size > 5 * 1024 * 1024) {
+    say(el.uploadMessage, "Poster must be under 5 MB.", true);
+    return;
+  }
+
+  if (!Number.isInteger(episode) || episode < 1) {
+    say(el.uploadMessage, "Enter a valid episode number.", true);
+    return;
+  }
+
+  const button = el.uploadForm?.querySelector('[type="submit"]');
+  setButtonLoading(button, true, "Uploading...");
+
+  try {
+    say(el.uploadMessage, "Uploading video...");
+
+    const videoUrl = await uploadToStorage(videoFile, "videos");
+
+    say(el.uploadMessage, "Uploading poster...");
+
+    const posterUrl = posterFile
+      ? await uploadToStorage(posterFile, "posters")
+      : null;
+
+    const { error } = await db
+      .from(DB_TABLE)
+      .insert({
+        title,
+        description,
+        episode,
+        genre: "Anime",
+        language: "Japanese",
+        video_url: videoUrl,
+        poster_url: posterUrl
+      });
+
+    if (error) throw error;
+
+    say(el.uploadMessage, "Episode uploaded successfully!");
+
+    el.uploadForm.reset();
+
+    await loadAnime();
+    populateSubtitleAnimeSelect();
+
+  } catch (error) {
+    console.error("Upload error:", error);
+    say(el.uploadMessage, error.message || "Upload failed.", true);
+  } finally {
+    setButtonLoading(button, false);
+  }
+}
+
+/* =========================================================
+   20. SUBTITLE UPLOAD
+========================================================= */
 
 async function uploadSubtitle() {
   const message = $("subtitleUploadMessage");
@@ -1427,77 +1137,48 @@ async function uploadSubtitle() {
     return;
   }
 
-  const anime = findAnime(
-    $("subtitleAnime")?.value || ""
-  );
-
-  const episode = Number(
-    $("subtitleEpisode")?.value
-  );
-
-  const language =
-    $("subtitleLanguage")?.value || "";
-
-  const file =
-    $("subtitleFile")?.files?.[0];
+  const anime = findAnime($("subtitleAnimeSelect")?.value || "");
+  const episode = Number($("subtitleEpisodeSelect")?.value);
+  const language = $("subtitleLanguageUpload")?.value;
+  const file = $("subtitleFileUpload")?.files?.[0];
 
   if (!anime || !episode || !language || !file) {
-    say(
-      message,
-      "Select anime, episode, language and subtitle file.",
-      true
-    );
+    say(message, "Select anime, episode, language and subtitle file.", true);
     return;
   }
 
   if (!file.name.toLowerCase().endsWith(".vtt")) {
-    say(
-      message,
-      "Only .vtt subtitle files are supported.",
-      true
-    );
+    say(message, "Only WebVTT (.vtt) files are supported.", true);
     return;
   }
 
   if (file.size > 5 * 1024 * 1024) {
-    say(
-      message,
-      "Subtitle file must be smaller than 5 MB.",
-      true
-    );
+    say(message, "Subtitle file must be under 5 MB.", true);
     return;
   }
 
   setButtonLoading(button, true, "Uploading...");
 
   try {
-    const fileText = await file.text();
-    const cleanText = fileText
-      .replace(/^\uFEFF/, "")
-      .trimStart();
+    const content = (await file.text()).replace(/^\uFEFF/, "").trimStart();
 
-    if (!cleanText.startsWith("WEBVTT")) {
-      throw new Error(
-        "Invalid subtitle file. It must start with WEBVTT."
-      );
+    if (!content.startsWith("WEBVTT")) {
+      throw new Error("Invalid subtitle file. It must start with WEBVTT.");
     }
 
-    const uploaded = await uploadToStorage(
-      file,
-      "subtitles"
-    );
+    const url = await uploadToStorage(file, "subtitles");
 
     const record = {
       animeKey: anime.key,
       animeTitle: anime.title,
       episode,
       language,
-      url: uploaded.url,
+      url,
       createdAt: Date.now()
     };
 
-    state.subtitles = state.subtitles.filter(
-      (item) => !(
+    state.subtitles = state.subtitles.filter((item) =>
+      !(
         item.animeKey === anime.key &&
         Number(item.episode) === episode &&
         sameLanguage(item.language, language)
@@ -1506,17 +1187,11 @@ async function uploadSubtitle() {
 
     state.subtitles.push(record);
 
-    saveJSON(
-      "animenoona_episode_subtitles",
-      state.subtitles
-    );
+    saveJSON("animenoona_episode_subtitles", state.subtitles);
 
-    say(
-      message,
-      `${languageLabel(language)} subtitle uploaded successfully!`
-    );
+    say(message, `${languageLabel(language)} subtitle uploaded successfully!`);
 
-    $("subtitleFile").value = "";
+    $("subtitleFileUpload").value = "";
 
     if (
       state.currentAnime?.key === anime.key &&
@@ -1527,41 +1202,70 @@ async function uploadSubtitle() {
 
   } catch (error) {
     console.error("Subtitle upload error:", error);
-
-    say(
-      message,
-      error.message || "Subtitle upload failed.",
-      true
-    );
+    say(message, error.message || "Subtitle upload failed.", true);
   } finally {
     setButtonLoading(button, false);
   }
 }
 
 /* =========================================================
-   21. GENRE BUTTONS
+   21. EVENT LISTENERS
 ========================================================= */
 
-document.querySelectorAll("[data-genre]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const genre = button.dataset.genre;
+// Account
+el.loginBtn?.addEventListener("click", () => account("login"));
+el.signupBtn?.addEventListener("click", () => account("signup"));
+el.logoutBtn?.addEventListener("click", logout);
 
-    if (el.genreFilter) {
-      el.genreFilter.value = genre;
-    }
+el.forgotPasswordBtn?.addEventListener("click", sendPasswordReset);
+el.resetPasswordBtn?.addEventListener("click", updatePassword);
 
-    renderAnime();
-    scrollToSection("library");
+// Enter key for login
+el.password?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") account("login");
+});
+
+// Search and filters
+el.searchInput?.addEventListener("input", renderAnime);
+el.genreFilter?.addEventListener("change", renderAnime);
+
+// Video player
+el.episodeSelect?.addEventListener("change", () => {
+  playEpisode(el.episodeSelect.value);
+});
+
+el.subtitleSelect?.addEventListener("change", applySubtitle);
+
+// Admin upload
+el.uploadForm?.addEventListener("submit", uploadAnime);
+
+// Hero buttons
+el.exploreBtn?.addEventListener("click", () => {
+  scrollToSection("anime");
+});
+
+el.heroWatchBtn?.addEventListener("click", () => {
+  if (state.anime.length) {
+    watchAnime(state.anime[0].key);
+  } else {
+    scrollToSection("anime");
+  }
+});
+
+// Mobile menu
+el.menuBtn?.addEventListener("click", () => {
+  el.mainNav?.classList.toggle("open");
+});
+
+el.mainNav?.querySelectorAll("a").forEach((link) => {
+  link.addEventListener("click", () => {
+    el.mainNav?.classList.remove("open");
   });
 });
 
-/* =========================================================
-   22. ANIME CARD BUTTONS
-========================================================= */
-
+// Card buttons
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
-
   if (!button) return;
 
   const action = button.dataset.action;
@@ -1581,104 +1285,15 @@ document.addEventListener("click", (event) => {
 });
 
 /* =========================================================
-   23. EVENT LISTENERS
-========================================================= */
-
-// Account
-el.loginBtn?.addEventListener(
-  "click",
-  () => account("login")
-);
-
-el.signupBtn?.addEventListener(
-  "click",
-  () => account("signup")
-);
-
-el.logoutBtn?.addEventListener(
-  "click",
-  logout
-);
-
-el.forgotPasswordBtn?.addEventListener(
-  "click",
-  sendPasswordReset
-);
-
-el.resetPasswordBtn?.addEventListener(
-  "click",
-  updatePassword
-);
-
-el.password?.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    account("login");
-  }
-});
-
-// Search
-el.searchInput?.addEventListener(
-  "input",
-  renderAnime
-);
-
-el.genreFilter?.addEventListener(
-  "change",
-  renderAnime
-);
-
-// Player
-el.episodeSelect?.addEventListener(
-  "change",
-  () => playEpisode(el.episodeSelect.value)
-);
-
-el.subtitleSelect?.addEventListener(
-  "change",
-  applySubtitle
-);
-
-// Anime upload
-el.uploadForm?.addEventListener(
-  "submit",
-  uploadAnime
-);
-
-// Hero buttons
-el.exploreBtn?.addEventListener(
-  "click",
-  () => scrollToSection("library")
-);
-
-el.heroWatchBtn?.addEventListener("click", () => {
-  if (state.anime.length) {
-    watchAnime(state.anime[0].key);
-  } else {
-    scrollToSection("library");
-  }
-});
-
-// Mobile navigation
-el.menuBtn?.addEventListener("click", () => {
-  el.mainNav?.classList.toggle("open");
-});
-
-el.mainNav?.querySelectorAll("a").forEach((link) => {
-  link.addEventListener("click", () => {
-    el.mainNav?.classList.remove("open");
-  });
-});
-
-/* =========================================================
-   24. AUTH INITIALIZATION
+   22. AUTH INITIALIZATION
 ========================================================= */
 
 function detectRecoveryMode() {
-  const hashParams = new URLSearchParams(
+  const params = new URLSearchParams(
     window.location.hash.replace(/^#/, "")
   );
 
-  return hashParams.get("type") === "recovery";
+  return params.get("type") === "recovery";
 }
 
 async function initAuth() {
@@ -1690,37 +1305,32 @@ async function initAuth() {
     console.error("Session error:", error);
   }
 
-  await refreshUser(data?.session?.user || null);
+  await setCurrentUser(data?.session?.user || null);
 
-  const { data: authData } = db.auth.onAuthStateChange(
-    (event, session) => {
-      if (event === "PASSWORD_RECOVERY") {
-        state.recoveryMode = true;
-        return;
-      }
-
-      if (
-        event === "SIGNED_IN" ||
-        event === "SIGNED_OUT" ||
-        event === "USER_UPDATED"
-      ) {
-        setTimeout(() => {
-          void refreshUser(session?.user || null);
-        }, 0);
-      }
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      state.recoveryMode = true;
+      return;
     }
-  );
 
-  state.authSubscription =
-    authData?.subscription || null;
+    if (event === "SIGNED_OUT") {
+      state.recoveryMode = false;
+      void setCurrentUser(null);
+      return;
+    }
+
+    if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+      void setCurrentUser(session?.user || null);
+    }
+  });
 }
 
 /* =========================================================
-   25. APP INITIALIZATION
+   23. INITIALIZE WEBSITE
 ========================================================= */
 
 async function init() {
-  console.log("AnimeNoona ♡ initializing...");
+  console.log("AnimeNoona initializing...");
 
   renderWatchlist();
   renderContinue();
@@ -1732,19 +1342,14 @@ async function init() {
 
     await loadAnime();
 
-    populateSubtitleAnime();
-    updateAuthUI();
+    createSubtitleAdminPanel();
+    populateSubtitleAnimeSelect();
 
-    console.log("AnimeNoona ♡ ready!");
+    console.log("AnimeNoona ready!");
 
   } catch (error) {
-    console.error("App initialization error:", error);
-
-    say(
-      el.accountMessage,
-      "Website initialization failed. Check your Supabase setup.",
-      true
-    );
+    console.error("AnimeNoona initialization error:", error);
+    say(el.playerMessage, "Website initialization failed.", true);
   }
 }
 
