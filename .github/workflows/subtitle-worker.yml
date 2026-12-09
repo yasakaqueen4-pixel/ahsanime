@@ -1,0 +1,50 @@
+name: AnimeNoona Subtitle Generator
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "Supabase video URL"
+        required: true
+        type: string
+      anime_key:
+        description: "Anime key"
+        required: true
+        type: string
+      anime_title:
+        description: "Anime title"
+        required: true
+        type: string
+      episode:
+        description: "Episode number"
+        required: true
+        type: string
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r subtitle-worker/requirements.txt
+
+      - name: Generate subtitles
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VIDEO_URL: ${{ inputs.video_url }}
+          ANIME_KEY: ${{ inputs.anime_key }}
+          ANIME_TITLE: ${{ inputs.anime_title }}
+          EPISODE: ${{ inputs.episode }}
+        run: python subtitle-worker/worker.py
