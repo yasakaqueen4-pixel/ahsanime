@@ -2,3 +2,4 @@ faster-whisper
 deep-translator
 supabase
 requests
+unidecode
