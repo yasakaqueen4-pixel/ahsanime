@@ -1,5 +1,7 @@
 
 import os
+import re
+import time
 import tempfile
 import requests
 from pathlib import Path
@@ -7,7 +9,8 @@ from pathlib import Path
 from faster_whisper import WhisperModel
 from deep_translator import GoogleTranslator
 from supabase import create_client
-from unidecode import unidecode
+from indic_transliteration import sanscript
+from indic_transliteration.sanscript import transliterate
 
 
 # ==========================================
@@ -17,10 +20,11 @@ from unidecode import unidecode
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 
+VIDEO_URL = os.environ["VIDEO_URL"]
+ANIME_KEY = os.environ["ANIME_KEY"]
 ANIME_TITLE = os.environ["ANIME_TITLE"]
 EPISODE = int(os.environ["EPISODE"])
 
-VIDEO_TABLE = "anime_uploads"
 SUBTITLE_TABLE = "anime_subtitles"
 BUCKET = "anime-media"
 
@@ -55,7 +59,6 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def timestamp(seconds):
     ms = int(seconds * 1000)
-
     hours = ms // 3600000
     minutes = (ms % 3600000) // 60000
     secs = (ms % 60000) // 1000
@@ -76,77 +79,160 @@ def make_vtt(segments):
             f"{timestamp(segment['start'])} --> "
             f"{timestamp(segment['end'])}"
         )
-        lines.append(segment["text"])
+        lines.append(segment["text"].replace("-->", "—>"))
         lines.append("")
 
     return "\n".join(lines)
 
 
 def download_video(url, destination):
-    response = requests.get(
+    print("Downloading video...")
+
+    with requests.get(
         url,
         stream=True,
         timeout=(30, 300)
+    ) as response:
+        response.raise_for_status()
+
+        with open(destination, "wb") as file:
+            for chunk in response.iter_content(
+                chunk_size=1024 * 1024
+            ):
+                if chunk:
+                    file.write(chunk)
+
+    if not os.path.getsize(destination):
+        raise RuntimeError("Downloaded video is empty.")
+
+
+def translate_with_retry(text, target):
+    last_error = None
+
+    for attempt in range(3):
+        try:
+            result = GoogleTranslator(
+                source="auto",
+                target=target
+            ).translate(text)
+
+            if not result:
+                raise RuntimeError("Translation returned empty text.")
+
+            time.sleep(0.15)
+            return result
+
+        except Exception as error:
+            last_error = error
+            wait = 2 ** attempt
+            print(
+                f"Translation retry {attempt + 1}/3: "
+                f"{error}"
+            )
+            time.sleep(wait)
+
+    raise RuntimeError(
+        f"Translation failed for target {target}: {last_error}"
     )
-    response.raise_for_status()
-
-    with open(destination, "wb") as file:
-        for chunk in response.iter_content(
-            chunk_size=1024 * 1024
-        ):
-            if chunk:
-                file.write(chunk)
 
 
-def translate_text(text, language, target):
-    if language == "hi-Latn":
-        hindi = GoogleTranslator(
-            source="auto",
-            target="hi"
-        ).translate(text)
+def translate_text(text, language, target, source_language):
+    # Keep original Japanese or English when already spoken.
+    if language == source_language:
+        translated = text
 
-        return unidecode(hindi or text)
+    elif language == "hi-Latn":
+        hindi = translate_with_retry(text, "hi")
 
-    return GoogleTranslator(
-        source="auto",
-        target=target
-    ).translate(text) or text
+        # Convert Devanagari Hindi into Roman letters.
+        translated = transliterate(
+            hindi,
+            sanscript.DEVANAGARI,
+            sanscript.ITRANS
+        )
+
+    else:
+        translated = translate_with_retry(text, target)
+
+    return translated.strip()
+
+
+def safe_storage_key(value):
+    cleaned = re.sub(
+        r"[^A-Za-z0-9._-]+",
+        "-",
+        value.strip()
+    )
+
+    if not cleaned:
+        raise ValueError("Anime key is empty or invalid.")
+
+    return cleaned
+
+
+def save_subtitle(language, segments):
+    subtitle_content = make_vtt(segments)
+
+    storage_key = safe_storage_key(ANIME_KEY)
+
+    file_path = (
+        f"subtitles/{storage_key}/"
+        f"{EPISODE}/{language}.vtt"
+    )
+
+    print("Uploading:", language)
+
+    supabase.storage.from_(BUCKET).upload(
+        file_path,
+        subtitle_content.encode("utf-8"),
+        file_options={
+            "content-type": "text/vtt",
+            "upsert": "true"
+        }
+    )
+
+    public_url = (
+        supabase.storage
+        .from_(BUCKET)
+        .get_public_url(file_path)
+    )
+
+    record = {
+        "anime_key": ANIME_KEY,
+        "anime_title": ANIME_TITLE,
+        "episode": EPISODE,
+        "language": language,
+        "subtitle_url": public_url
+    }
+
+    supabase.table(SUBTITLE_TABLE).upsert(
+        record,
+        on_conflict="anime_key,episode,language"
+    ).execute()
+
+    print("Saved:", language)
 
 
 def main():
+    if not VIDEO_URL.strip():
+        raise RuntimeError("VIDEO_URL is empty.")
 
-    print("Finding anime episode in Supabase...")
+    if not ANIME_KEY.strip():
+        raise RuntimeError("ANIME_KEY is empty.")
 
-    result = (
-        supabase.table(VIDEO_TABLE)
-        .select("id, video_url")
-        .eq("title", ANIME_TITLE)
-        .eq("episode", EPISODE)
-        .limit(1)
-        .execute()
-    )
+    if EPISODE < 1:
+        raise RuntimeError("Episode number must be 1 or greater.")
 
-    if not result.data:
-        raise RuntimeError(
-            "Anime episode not found in anime_uploads."
-        )
-
-    episode_row = result.data[0]
-
-    episode_id = episode_row["id"]
-    video_url = episode_row["video_url"]
-
-    if not video_url:
-        raise RuntimeError("Video URL is empty.")
+    print("Anime:", ANIME_TITLE)
+    print("Episode:", EPISODE)
+    print("Finding video from supplied URL...")
 
     with tempfile.TemporaryDirectory() as temp:
-
         video_path = str(
             Path(temp) / "anime_episode.mp4"
         )
 
-        print("Downloading anime episode...")
-        download_video(video_url, video_path)
+        download_video(VIDEO_URL, video_path)
 
         print("Loading Whisper model...")
 
@@ -178,74 +264,75 @@ def main():
 
         if not original_segments:
             raise RuntimeError(
-                "No speech detected in this episode."
+                "No speech detected in the video."
             )
 
-        print("Detected:", info.language)
-        print("Segments:", len(original_segments))
+        source_language = info.language
+
+        print("Detected audio language:", source_language)
+        print("Speech segments:", len(original_segments))
+
+        successful = []
+        failed = []
 
         for language, target in LANGUAGES.items():
-
-            print("Creating subtitles:", language)
+            print("\nGenerating:", language)
 
             translated_segments = []
 
-            for segment in original_segments:
+            try:
+                for index, segment in enumerate(
+                    original_segments, 1
+                ):
+                    translated = translate_text(
+                        segment["text"],
+                        language,
+                        target,
+                        source_language
+                    )
 
-                translated = translate_text(
-                    segment["text"],
+                    translated_segments.append({
+                        "start": segment["start"],
+                        "end": segment["end"],
+                        "text": translated
+                    })
+
+                    if index % 50 == 0:
+                        print(
+                            language,
+                            "translated:",
+                            index,
+                            "/",
+                            len(original_segments)
+                        )
+
+                save_subtitle(
                     language,
-                    target
+                    translated_segments
                 )
 
-                translated_segments.append({
-                    "start": segment["start"],
-                    "end": segment["end"],
-                    "text": translated
-                })
+                successful.append(language)
 
-            subtitle_content = make_vtt(
-                translated_segments
+            except Exception as error:
+                print(
+                    "FAILED:",
+                    language,
+                    str(error)
+                )
+                failed.append(language)
+                continue
+
+        print("\n========== RESULT ==========")
+        print("Successful:", successful)
+        print("Failed:", failed)
+
+        if failed:
+            raise RuntimeError(
+                "Some subtitle languages failed: "
+                + ", ".join(failed)
             )
 
-            file_path = (
-                f"subtitles/{episode_id}/"
-                f"{language}.vtt"
-            )
-
-            print("Uploading:", language)
-
-            supabase.storage.from_(BUCKET).upload(
-                file_path,
-                subtitle_content.encode("utf-8"),
-                file_options={
-                    "content-type": "text/vtt",
-                    "upsert": "true"
-                }
-            )
-
-            public_url = (
-                supabase.storage
-                .from_(BUCKET)
-                .get_public_url(file_path)
-            )
-
-            record = {
-                "episode_id": episode_id,
-                "language": language,
-                "subtitle_url": public_url
-            }
-
-            supabase.table(
-                SUBTITLE_TABLE
-            ).upsert(
-                record,
-                on_conflict="episode_id,language"
-            ).execute()
-
-            print("Saved:", language)
-
-    print("All subtitle languages completed!")
+        print("All 23 subtitle languages completed!")
 
 
 if __name__ == "__main__":
