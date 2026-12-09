@@ -1,3 +1,4 @@
+
 name: AnimeNoona Subtitle Generator
 
 on:
@@ -7,21 +8,28 @@ on:
         description: "Supabase video URL"
         required: true
         type: string
+
       anime_key:
-        description: "Anime key"
+        description: "Anime key from AnimeNoona"
         required: true
         type: string
+
       anime_title:
         description: "Anime title"
         required: true
         type: string
+
       episode:
         description: "Episode number"
         required: true
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   generate:
+    name: Generate subtitles
     runs-on: ubuntu-latest
     timeout-minutes: 360
 
@@ -33,18 +41,22 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: subtitle-worker/requirements.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r subtitle-worker/requirements.txt
 
-      - name: Generate subtitles
+      - name: Generate 23 language subtitles
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
           VIDEO_URL: ${{ inputs.video_url }}
           ANIME_KEY: ${{ inputs.anime_key }}
           ANIME_TITLE: ${{ inputs.anime_title }}
           EPISODE: ${{ inputs.episode }}
+
         run: python subtitle-worker/worker.py
