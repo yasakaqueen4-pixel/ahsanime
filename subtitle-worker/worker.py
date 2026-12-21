@@ -1,6 +1,5 @@
 
 import os
-import re
 import time
 import tempfile
 from pathlib import Path
@@ -12,67 +11,39 @@ from supabase import create_client
 from unidecode import unidecode
 
 
-# =====================================
-# ANIMENOONA SUBTITLE WORKER
-# =====================================
+# ======================================
+# ANIMENOONA - HINGLISH ONLY
+# Hindi dialogue in English letters
+# ======================================
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 VIDEO_URL = os.environ["VIDEO_URL"]
+
 ANIME_TITLE = os.environ.get("ANIME_TITLE", "BOFURI")
 EPISODE = int(os.environ.get("EPISODE", "1"))
 
-DB_TABLE = "anime_uploads"
-SUBTITLE_TABLE = "anime_subtitles"
-BUCKET = "anime-media"
+LANGUAGE = "hi-Latn"
 
-LANGUAGES = {
-    "ja": "Japanese",
-    "en": "English",
-    "hi": "Hindi",
-    "hi-Latn": "Hinglish",
-    "bn": "Bengali",
-    "ta": "Tamil",
-    "te": "Telugu",
-    "ml": "Malayalam",
-    "kn": "Kannada",
-    "mr": "Marathi",
-    "gu": "Gujarati",
-    "pa": "Punjabi",
-    "ur": "Urdu",
-    "ar": "Arabic",
-    "zh-CN": "Chinese",
-    "ko": "Korean",
-    "th": "Thai",
-    "id": "Indonesian",
-    "vi": "Vietnamese",
-    "fr": "French",
-    "de": "German",
-    "es": "Spanish",
-    "pt": "Portuguese",
-}
-
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+db = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 
 def log(message):
     print(message, flush=True)
 
 
-def timestamp(seconds):
+def format_time(seconds):
     ms = int(seconds * 1000)
-    hours = ms // 3600000
-    minutes = (ms % 3600000) // 60000
-    secs = (ms % 60000) // 1000
-    millis = ms % 1000
-    return f"{hours:02}:{minutes:02}:{secs:02}.{millis:03}"
+    h = ms // 3600000
+    m = (ms % 3600000) // 60000
+    s = (ms % 60000) // 1000
+    ms = ms % 1000
+    return f"{h:02}:{m:02}:{s:02}.{ms:03}"
 
 
 def find_episode():
-    log("Finding anime episode in Supabase...")
-
     result = (
-        supabase.table(DB_TABLE)
+        db.table("anime_uploads")
         .select("id,title,episode,video_url")
         .eq("video_url", VIDEO_URL)
         .limit(1)
@@ -83,7 +54,7 @@ def find_episode():
         return result.data[0]
 
     result = (
-        supabase.table(DB_TABLE)
+        db.table("anime_uploads")
         .select("id,title,episode,video_url")
         .eq("title", ANIME_TITLE)
         .eq("episode", EPISODE)
@@ -94,9 +65,7 @@ def find_episode():
     if result.data:
         return result.data[0]
 
-    raise RuntimeError(
-        "Episode not found. Check VIDEO_URL, ANIME_TITLE and EPISODE."
-    )
+    raise RuntimeError("Bofuri episode not found in anime_uploads.")
 
 
 def download_video():
@@ -114,14 +83,11 @@ def download_video():
         delete=False
     )
 
-    total = 0
-    for chunk in response.iter_content(chunk_size=1024 * 1024):
+    for chunk in response.iter_content(1024 * 1024):
         if chunk:
             temp.write(chunk)
-            total += len(chunk)
 
     temp.close()
-    log(f"Video downloaded: {total / 1024 / 1024:.1f} MB")
     return temp.name
 
 
@@ -134,122 +100,85 @@ def transcribe(video_path):
         compute_type="int8"
     )
 
-    log("Transcribing audio...")
+    log("Creating speech transcript...")
+
     segments, info = model.transcribe(
         video_path,
         beam_size=5,
         vad_filter=True
     )
 
-    output = []
+    subtitles = []
+
     for segment in segments:
-        text = segment.text.strip()
-        if text:
-            output.append({
+        sentence = segment.text.strip()
+
+        if sentence:
+            subtitles.append({
                 "start": segment.start,
                 "end": segment.end,
-                "text": text
+                "text": sentence
             })
 
-    if not output:
-        raise RuntimeError("Whisper did not detect any speech.")
+    if not subtitles:
+        raise RuntimeError("No speech detected in video.")
 
-    log(f"Transcription complete: {len(output)} subtitle lines")
-    return output
+    log(f"Found {len(subtitles)} subtitle lines.")
+    return subtitles
 
 
-def translate_one(text, language):
-    if language == "hi-Latn":
-        hindi = GoogleTranslator(
-            source="auto",
-            target="hi"
-        ).translate(text)
-        return unidecode(hindi)
+def make_hinglish(subtitles):
+    translated = []
 
-    return GoogleTranslator(
+    translator = GoogleTranslator(
         source="auto",
-        target=language
-    ).translate(text)
-
-
-def translate_batch(items, language):
-    # Translate a small group using numbered markers.
-    marker = " ANIMENOONA "
-    source = "\n".join(
-        f"{marker}{i}{marker} {item['text']}"
-        for i, item in enumerate(items)
+        target="hi"
     )
 
-    for attempt in range(5):
-        try:
-            if language == "hi-Latn":
-                translated = GoogleTranslator(
-                    source="auto",
-                    target="hi"
-                ).translate(source)
-                translated = unidecode(translated)
-            else:
-                translated = GoogleTranslator(
-                    source="auto",
-                    target=language
-                ).translate(source)
+    for index, item in enumerate(subtitles, start=1):
+        success = False
 
-            found = {}
-            pattern = re.compile(
-                r"ANIMENOONA\s*(\d+)\s*ANIMENOONA\s*(.*?)(?="
-                r"ANIMENOONA\s*\d+\s*ANIMENOONA|$)",
-                re.I | re.S
-            )
-
-            for match in pattern.finditer(translated):
-                found[int(match.group(1))] = match.group(2).strip()
-
-            if len(found) == len(items):
-                return [found[i] for i in range(len(items))]
-
-            # If the service changed the markers, use individual translation.
-            raise ValueError("Translation markers were not preserved.")
-
-        except Exception as error:
-            log(
-                f"{language}: batch attempt {attempt + 1} failed: "
-                f"{str(error)[:180]}"
-            )
-            time.sleep(min(10 * (attempt + 1), 45))
-
-    # Last fallback: translate lines individually.
-    results = []
-    for item in items:
-        translated = None
-        for attempt in range(3):
+        for attempt in range(4):
             try:
-                translated = translate_one(item["text"], language)
+                hindi = translator.translate(item["text"])
+
+                if not hindi:
+                    raise ValueError("Empty Hindi translation")
+
+                # Hindi script converted into English letters.
+                roman_hindi = unidecode(hindi)
+
+                translated.append(roman_hindi.strip())
+                success = True
                 break
+
             except Exception as error:
                 log(
-                    f"{language}: line retry {attempt + 1}: "
-                    f"{str(error)[:120]}"
+                    f"Line {index}, attempt {attempt + 1}: {error}"
                 )
-                time.sleep(5 * (attempt + 1))
+                time.sleep(4 * (attempt + 1))
 
-        if not translated:
+        if not success:
             raise RuntimeError(
-                f"Translation service failed for {language}"
+                f"Hinglish translation failed at line {index}."
             )
 
-        results.append(translated)
+        if index % 20 == 0:
+            log(f"Translated {index}/{len(subtitles)} lines.")
 
-    return results
+        time.sleep(0.7)
+
+    return translated
 
 
-def make_vtt(original, translated):
+def create_vtt(original, translated):
     lines = ["WEBVTT", ""]
 
     for index, item in enumerate(original):
         lines.append(str(index + 1))
         lines.append(
-            f"{timestamp(item['start'])} --> "
-            f"{timestamp(item['end'])}"
+            f"{format_time(item['start'])} --> "
+            f"{format_time(item['end'])}"
         )
         lines.append(translated[index])
         lines.append("")
@@ -257,96 +186,66 @@ def make_vtt(original, translated):
     return "\n".join(lines)
 
 
-def save_subtitle(episode_id, language, vtt_text):
-    filename = f"subtitles/{episode_id}/{language}.vtt"
-    data = vtt_text.encode("utf-8")
+def save_subtitle(episode_id, vtt):
+    filename = f"subtitles/{episode_id}/hi-Latn.vtt"
 
-    supabase.storage.from_(BUCKET).upload(
+    db.storage.from_("anime-media").upload(
         filename,
-        data,
+        vtt.encode("utf-8"),
         file_options={
             "content-type": "text/vtt; charset=utf-8",
             "upsert": "true"
         }
     )
 
-    public_url = supabase.storage.from_(BUCKET).get_public_url(
-        filename
-    )
+    public_url = db.storage.from_(
+        "anime-media"
+    ).get_public_url(filename)
 
     existing = (
-        supabase.table(SUBTITLE_TABLE)
+        db.table("anime_subtitles")
         .select("id")
         .eq("episode_id", episode_id)
-        .eq("language", language)
+        .eq("language", "hi-Latn")
         .limit(1)
         .execute()
     )
 
     row = {
         "episode_id": episode_id,
-        "language": language,
+        "language": "hi-Latn",
         "subtitle_url": public_url
     }
 
     if existing.data:
         (
-            supabase.table(SUBTITLE_TABLE)
+            db.table("anime_subtitles")
             .update(row)
             .eq("id", existing.data[0]["id"])
             .execute()
         )
     else:
-        supabase.table(SUBTITLE_TABLE).insert(row).execute()
+        db.table("anime_subtitles").insert(row).execute()
 
-    log(f"Saved {language}: {public_url}")
+    log("Hinglish subtitle saved successfully.")
 
 
 def main():
     video_path = None
-    successful = []
-    failed = []
 
     try:
         episode = find_episode()
-        episode_id = episode["id"]
-        log(f"Episode found: {episode.get('title')}")
+        log(f"Episode found: {episode['title']}")
 
         video_path = download_video()
-        original = transcribe(video_path)
+        subtitles = transcribe(video_path)
 
-        for language, language_name in LANGUAGES.items():
-            log(f"\nGenerating {language_name} ({language})...")
+        translated = make_hinglish(subtitles)
+        vtt = create_vtt(subtitles, translated)
 
-            try:
-                translated_lines = []
+        save_subtitle(episode["id"], vtt)
 
-                for start in range(0, len(original), 8):
-                    batch = original[start:start + 8]
-                    translated_lines.extend(
-                        translate_batch(batch, language)
-                    )
-                    time.sleep(2)
-
-                vtt = make_vtt(original, translated_lines)
-                save_subtitle(episode_id, language, vtt)
-                successful.append(language)
-                log(f"SUCCESS: {language}")
-
-            except Exception as error:
-                failed.append(language)
-                log(f"FAILED: {language}: {error}")
-
-        log("\n========== FINAL RESULT ==========")
-        log(f"Successful: {len(successful)} / {len(LANGUAGES)}")
-        log(f"Failed: {len(failed)} / {len(LANGUAGES)}")
-        log(f"Successful languages: {successful}")
-        log(f"Failed languages: {failed}")
-
-        if not successful:
-            raise RuntimeError(
-                "No subtitle language was saved. Check the errors above."
-            )
+        log("ANIMENOONA HINGLISH SUBTITLE COMPLETE!")
 
     finally:
         if video_path and Path(video_path).exists():
