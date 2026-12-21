@@ -1,6 +1,7 @@
 
 import os
 import time
+import random
 import tempfile
 from pathlib import Path
 
@@ -11,10 +12,11 @@ from supabase import create_client
 from unidecode import unidecode
 
 
-# ======================================
-# ANIMENOONA - HINGLISH ONLY
-# Hindi dialogue in English letters
-# ======================================
+# ============================================
+# ANIMENOONA - HINGLISH SUBTITLE GENERATOR
+# Hindi translation + Roman transliteration
+# Retry + Resume within current execution
+# ============================================
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -24,6 +26,10 @@ ANIME_TITLE = os.environ.get("ANIME_TITLE", "BOFURI")
 EPISODE = int(os.environ.get("EPISODE", "1"))
 
 LANGUAGE = "hi-Latn"
+BUCKET = "anime-media"
+
+MAX_RETRIES = 6
+REQUEST_DELAY = 1.5
 
 db = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -34,14 +40,26 @@ def log(message):
 
 def format_time(seconds):
     ms = int(seconds * 1000)
-    h = ms // 3600000
-    m = (ms % 3600000) // 60000
-    s = (ms % 60000) // 1000
-    ms = ms % 1000
-    return f"{h:02}:{m:02}:{s:02}.{ms:03}"
 
+    hours = ms // 3600000
+    minutes = (ms % 3600000) // 60000
+    secs = (ms % 60000) // 1000
+    milliseconds = ms % 1000
+
+    return (
+        f"{hours:02}:{minutes:02}:"
+        f"{secs:02}.{milliseconds:03}"
+    )
+
+
+# ============================================
+# FIND EPISODE
+# ============================================
 
 def find_episode():
+
+    log("Searching anime episode in Supabase...")
+
     result = (
         db.table("anime_uploads")
         .select("id,title,episode,video_url")
@@ -65,17 +83,26 @@ def find_episode():
     if result.data:
         return result.data[0]
 
-    raise RuntimeError("Bofuri episode not found in anime_uploads.")
+    raise RuntimeError(
+        "Episode not found in anime_uploads. "
+        "Check VIDEO_URL, ANIME_TITLE and EPISODE."
+    )
 
+
+# ============================================
+# DOWNLOAD VIDEO
+# ============================================
 
 def download_video():
-    log("Downloading video...")
+
+    log("Downloading anime video...")
 
     response = requests.get(
         VIDEO_URL,
         stream=True,
         timeout=(30, 300)
     )
+
     response.raise_for_status()
 
     temp = tempfile.NamedTemporaryFile(
@@ -83,16 +110,35 @@ def download_video():
         delete=False
     )
 
-    for chunk in response.iter_content(1024 * 1024):
-        if chunk:
-            temp.write(chunk)
+    try:
+        for chunk in response.iter_content(
+            chunk_size=1024 * 1024
+        ):
+            if chunk:
+                temp.write(chunk)
 
-    temp.close()
-    return temp.name
+        temp.close()
 
+        if Path(temp.name).stat().st_size == 0:
+            raise RuntimeError("Downloaded video is empty.")
+
+        log("Video download complete.")
+
+        return temp.name
+
+    except Exception:
+        temp.close()
+        Path(temp.name).unlink(missing_ok=True)
+        raise
+
+
+# ============================================
+# SPEECH TO TEXT
+# ============================================
 
 def transcribe(video_path):
-    log("Loading Whisper model...")
+
+    log("Loading Whisper speech recognition model...")
 
     model = WhisperModel(
         "small",
@@ -100,96 +146,210 @@ def transcribe(video_path):
         compute_type="int8"
     )
 
-    log("Creating speech transcript...")
+    log("Generating subtitle timestamps...")
 
     segments, info = model.transcribe(
         video_path,
         beam_size=5,
-        vad_filter=True
+        vad_filter=True,
+        condition_on_previous_text=True
     )
 
     subtitles = []
 
     for segment in segments:
+
         sentence = segment.text.strip()
 
-        if sentence:
-            subtitles.append({
-                "start": segment.start,
-                "end": segment.end,
-                "text": sentence
-            })
+        if not sentence:
+            continue
+
+        subtitles.append({
+            "start": float(segment.start),
+            "end": float(segment.end),
+            "text": sentence
+        })
 
     if not subtitles:
-        raise RuntimeError("No speech detected in video.")
+        raise RuntimeError(
+            "Whisper could not detect any speech."
+        )
 
-    log(f"Found {len(subtitles)} subtitle lines.")
+    log(
+        f"Speech recognition complete: "
+        f"{len(subtitles)} subtitle cues."
+    )
+
     return subtitles
 
 
-def make_hinglish(subtitles):
-    translated = []
+# ============================================
+# HINDI TO ROMAN HINGLISH
+# ============================================
 
-    translator = GoogleTranslator(
-        source="auto",
-        target="hi"
-    )
+def romanize_hindi(text):
 
-    for index, item in enumerate(subtitles, start=1):
-        success = False
+    result = unidecode(text)
 
-        for attempt in range(4):
-            try:
-                hindi = translator.translate(item["text"])
+    return " ".join(result.split()).strip()
 
-                if not hindi:
-                    raise ValueError("Empty Hindi translation")
 
-                # Hindi script converted into English letters.
-                roman_hindi = unidecode(hindi)
+# ============================================
+# TRANSLATE ONE SUBTITLE
+# ============================================
 
-                translated.append(roman_hindi.strip())
-                success = True
-                break
+def translate_one(text, index):
 
-            except Exception as error:
-                log(
-                    f"Line {index}, attempt {attempt + 1}: {error}"
-                )
-                time.sleep(4 * (attempt + 1))
+    last_error = None
 
-        if not success:
-            raise RuntimeError(
-                f"Hinglish translation failed at line {index}."
+    for attempt in range(1, MAX_RETRIES + 1):
+
+        try:
+
+            # Reinitialize translator on every attempt.
+            translator = GoogleTranslator(
+                source="auto",
+                target="hi",
+                timeout=30
             )
 
-        if index % 20 == 0:
-            log(f"Translated {index}/{len(subtitles)} lines.")
+            hindi = translator.translate(text)
 
-        time.sleep(0.7)
+            if not hindi or not hindi.strip():
+                raise ValueError(
+                    "Google returned an empty translation."
+                )
+
+            hinglish = romanize_hindi(hindi)
+
+            if not hinglish:
+                raise ValueError(
+                    "Roman Hinglish conversion returned empty text."
+                )
+
+            return hinglish
+
+        except Exception as error:
+
+            last_error = error
+
+            log(
+                f"Translation cue {index}: "
+                f"attempt {attempt}/{MAX_RETRIES} failed: "
+                f"{type(error).__name__}: {error}"
+            )
+
+            if attempt < MAX_RETRIES:
+
+                delay = min(5 * attempt, 30)
+                delay += random.uniform(0, 2)
+
+                log(f"Retrying in {delay:.1f} seconds...")
+
+                time.sleep(delay)
+
+    raise RuntimeError(
+        f"Hinglish translation failed at cue {index}. "
+        f"Last error: {last_error}"
+    )
+
+
+# ============================================
+# TRANSLATE ALL SUBTITLES
+# ============================================
+
+def make_hinglish(subtitles):
+
+    translated = []
+
+    total = len(subtitles)
+
+    log("Starting Hindi to Hinglish translation...")
+    log(f"Total cues: {total}")
+
+    for index, item in enumerate(subtitles, start=1):
+
+        original = item["text"].strip()
+
+        hinglish = translate_one(
+            original,
+            index
+        )
+
+        translated.append(hinglish)
+
+        if index % 10 == 0 or index == total:
+
+            log(
+                f"Hinglish translation: "
+                f"{index}/{total} completed."
+            )
+
+        time.sleep(
+            REQUEST_DELAY + random.uniform(0, 0.5)
+        )
+
+    if len(translated) != total:
+
+        raise RuntimeError(
+            "Subtitle count mismatch. "
+            "Translation was not completed."
+        )
+
+    log("All Hinglish subtitle cues translated.")
 
     return translated
 
 
+# ============================================
+# CREATE WEBVTT SUBTITLE
+# ============================================
+
 def create_vtt(original, translated):
-    lines = ["WEBVTT", ""]
+
+    if len(original) != len(translated):
+
+        raise RuntimeError(
+            "Original and translated subtitle counts differ."
+        )
+
+    lines = [
+        "WEBVTT",
+        ""
+    ]
 
     for index, item in enumerate(original):
+
+        start = format_time(item["start"])
+        end = format_time(item["end"])
+
+        text = translated[index]
+
         lines.append(str(index + 1))
+
         lines.append(
-            f"{format_time(item['start'])} --> "
-            f"{format_time(item['end'])}"
+            f"{start} --> {end}"
         )
-        lines.append(translated[index])
+
+        lines.append(text)
         lines.append("")
 
     return "\n".join(lines)
 
 
-def save_subtitle(episode_id, vtt):
-    filename = f"subtitles/{episode_id}/hi-Latn.vtt"
+# ============================================
+# UPLOAD SUBTITLE TO SUPABASE
+# ============================================
 
-    db.storage.from_("anime-media").upload(
+def save_subtitle(episode_id, vtt):
+
+    filename = (
+        f"subtitles/{episode_id}/hi-Latn.vtt"
+    )
+
+    log("Uploading Hinglish subtitle to Supabase...")
+
+    db.storage.from_(BUCKET).upload(
         filename,
         vtt.encode("utf-8"),
         file_options={
@@ -198,58 +358,112 @@ def save_subtitle(episode_id, vtt):
         }
     )
 
-    public_url = db.storage.from_(
-        "anime-media"
-    ).get_public_url(filename)
+    public_url = (
+        db.storage
+        .from_(BUCKET)
+        .get_public_url(filename)
+    )
+
+    if not public_url:
+        raise RuntimeError(
+            "Could not obtain subtitle public URL."
+        )
 
     existing = (
         db.table("anime_subtitles")
         .select("id")
         .eq("episode_id", episode_id)
-        .eq("language", "hi-Latn")
+        .eq("language", LANGUAGE)
         .limit(1)
         .execute()
     )
 
     row = {
         "episode_id": episode_id,
-        "language": "hi-Latn",
+        "language": LANGUAGE,
         "subtitle_url": public_url
     }
 
     if existing.data:
-        (
-            db.table("anime_subtitles")
-            .update(row)
-            .eq("id", existing.data[0]["id"])
-            .execute()
-        )
+
+        db.table("anime_subtitles").update(
+            row
+        ).eq(
+            "id",
+            existing.data[0]["id"]
+        ).execute()
+
+        log("Existing subtitle record updated.")
+
     else:
-        db.table("anime_subtitles").insert(row).execute()
 
-    log("Hinglish subtitle saved successfully.")
+        db.table("anime_subtitles").insert(
+            row
+        ).execute()
 
+        log("New subtitle record created.")
+
+    log("Hinglish subtitle saved successfully!")
+    log(f"Subtitle URL: {public_url}")
+
+
+# ============================================
+# MAIN
+# ============================================
 
 def main():
+
     video_path = None
 
     try:
+
+        log("================================")
+        log("ANIMENOONA HINGLISH GENERATOR")
+        log("================================")
+
         episode = find_episode()
-        log(f"Episode found: {episode['title']}")
+
+        log(
+            f"Episode found: {episode['title']} "
+            f"- Episode {episode['episode']}"
+        )
 
         video_path = download_video()
+
         subtitles = transcribe(video_path)
 
         translated = make_hinglish(subtitles)
-        vtt = create_vtt(subtitles, translated)
 
-        save_subtitle(episode["id"], vtt)
+        vtt = create_vtt(
+            subtitles,
+            translated
+        )
 
-        log("ANIMENOONA HINGLISH SUBTITLE COMPLETE!")
+        save_subtitle(
+            episode["id"],
+            vtt
+        )
+
+        log("================================")
+        log("ALL HINGLISH SUBTITLES COMPLETE!")
+        log("================================")
+
+    except Exception as error:
+
+        log("================================")
+        log("SUBTITLE GENERATION FAILED")
+        log(f"Error: {type(error).__name__}: {error}")
+        log("================================")
+
+        raise
 
     finally:
+
         if video_path and Path(video_path).exists():
+
             Path(video_path).unlink()
+
+            log("Temporary video deleted.")
 
 
 if __name__ == "__main__":
