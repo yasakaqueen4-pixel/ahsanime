@@ -13,9 +13,8 @@ from unidecode import unidecode
 
 
 # ============================================
-# ANIMENOONA - HINGLISH SUBTITLE GENERATOR
-# Hindi translation + Roman transliteration
-# Retry + Resume within current execution
+# ANIMENOONA HINGLISH SUBTITLE GENERATOR
+# Batch translation + retry + validation
 # ============================================
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
@@ -28,8 +27,11 @@ EPISODE = int(os.environ.get("EPISODE", "1"))
 LANGUAGE = "hi-Latn"
 BUCKET = "anime-media"
 
-MAX_RETRIES = 6
-REQUEST_DELAY = 1.5
+BATCH_SIZE = 4
+MAX_RETRIES = 8
+BATCH_DELAY = 15
+
+SEPARATOR = "ANIMENOONA_CUE_SEPARATOR_827364"
 
 db = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -38,7 +40,12 @@ def log(message):
     print(message, flush=True)
 
 
+# ============================================
+# TIME FORMAT
+# ============================================
+
 def format_time(seconds):
+
     ms = int(seconds * 1000)
 
     hours = ms // 3600000
@@ -58,7 +65,7 @@ def format_time(seconds):
 
 def find_episode():
 
-    log("Searching anime episode in Supabase...")
+    log("Searching episode in Supabase...")
 
     result = (
         db.table("anime_uploads")
@@ -84,8 +91,7 @@ def find_episode():
         return result.data[0]
 
     raise RuntimeError(
-        "Episode not found in anime_uploads. "
-        "Check VIDEO_URL, ANIME_TITLE and EPISODE."
+        "Episode not found in anime_uploads."
     )
 
 
@@ -111,9 +117,11 @@ def download_video():
     )
 
     try:
+
         for chunk in response.iter_content(
             chunk_size=1024 * 1024
         ):
+
             if chunk:
                 temp.write(chunk)
 
@@ -127,18 +135,19 @@ def download_video():
         return temp.name
 
     except Exception:
+
         temp.close()
         Path(temp.name).unlink(missing_ok=True)
         raise
 
 
 # ============================================
-# SPEECH TO TEXT
+# WHISPER TRANSCRIPTION
 # ============================================
 
 def transcribe(video_path):
 
-    log("Loading Whisper speech recognition model...")
+    log("Loading Whisper model...")
 
     model = WhisperModel(
         "small",
@@ -171,13 +180,14 @@ def transcribe(video_path):
         })
 
     if not subtitles:
+
         raise RuntimeError(
-            "Whisper could not detect any speech."
+            "No speech detected in video."
         )
 
     log(
         f"Speech recognition complete: "
-        f"{len(subtitles)} subtitle cues."
+        f"{len(subtitles)} cues."
     )
 
     return subtitles
@@ -195,62 +205,105 @@ def romanize_hindi(text):
 
 
 # ============================================
-# TRANSLATE ONE SUBTITLE
+# TRANSLATE ONE BATCH
 # ============================================
 
-def translate_one(text, index):
+def translate_batch(texts, batch_number):
 
     last_error = None
+
+    combined_text = (
+        f"\n{SEPARATOR}\n"
+    ).join(texts)
 
     for attempt in range(1, MAX_RETRIES + 1):
 
         try:
 
-            # Reinitialize translator on every attempt.
             translator = GoogleTranslator(
                 source="auto",
                 target="hi",
-                timeout=30
+                timeout=60
             )
 
-            hindi = translator.translate(text)
+            # One combined translation request
+            result = translator.translate(combined_text)
 
-            if not hindi or not hindi.strip():
+            if not result or not result.strip():
+
                 raise ValueError(
-                    "Google returned an empty translation."
+                    "Google returned an empty batch."
                 )
 
-            hinglish = romanize_hindi(hindi)
+            parts = result.split(SEPARATOR)
 
-            if not hinglish:
+            if len(parts) != len(texts):
+
                 raise ValueError(
-                    "Roman Hinglish conversion returned empty text."
+                    "Batch separator mismatch. "
+                    f"Expected {len(texts)}, "
+                    f"received {len(parts)}."
                 )
 
-            return hinglish
+            translated = []
+
+            for part in parts:
+
+                hindi = part.strip()
+
+                if not hindi:
+
+                    raise ValueError(
+                        "One translated cue is empty."
+                    )
+
+                hinglish = romanize_hindi(hindi)
+
+                if not hinglish:
+
+                    raise ValueError(
+                        "Roman conversion returned empty text."
+                    )
+
+                translated.append(hinglish)
+
+            if len(translated) != len(texts):
+
+                raise ValueError(
+                    "Translation count mismatch."
+                )
+
+            return translated
 
         except Exception as error:
 
             last_error = error
 
             log(
-                f"Translation cue {index}: "
+                f"Batch {batch_number}: "
                 f"attempt {attempt}/{MAX_RETRIES} failed: "
                 f"{type(error).__name__}: {error}"
             )
 
             if attempt < MAX_RETRIES:
 
-                delay = min(5 * attempt, 30)
-                delay += random.uniform(0, 2)
+                delay = min(
+                    60 * (2 ** (attempt - 1)),
+                    600
+                )
 
-                log(f"Retrying in {delay:.1f} seconds...")
+                delay += random.uniform(1, 10)
+
+                log(
+                    f"Waiting {delay:.1f} seconds "
+                    "before retry..."
+                )
 
                 time.sleep(delay)
 
     raise RuntimeError(
-        f"Hinglish translation failed at cue {index}. "
-        f"Last error: {last_error}"
+        f"Batch {batch_number} failed after "
+        f"{MAX_RETRIES} attempts: {last_error}"
     )
 
 
@@ -260,49 +313,71 @@ def translate_one(text, index):
 
 def make_hinglish(subtitles):
 
+    total = len(subtitles)
     translated = []
 
-    total = len(subtitles)
+    total_batches = (
+        total + BATCH_SIZE - 1
+    ) // BATCH_SIZE
 
-    log("Starting Hindi to Hinglish translation...")
+    log("Starting batch Hinglish translation...")
     log(f"Total cues: {total}")
+    log(f"Total batches: {total_batches}")
 
-    for index, item in enumerate(subtitles, start=1):
+    # Allow temporary rate limits to cool down.
+    log("Waiting 90 seconds before translation...")
+    time.sleep(90)
 
-        original = item["text"].strip()
+    for batch_index, start in enumerate(
+        range(0, total, BATCH_SIZE),
+        start=1
+    ):
 
-        hinglish = translate_one(
-            original,
-            index
+        batch = subtitles[
+            start:start + BATCH_SIZE
+        ]
+
+        texts = [
+            item["text"].strip()
+            for item in batch
+        ]
+
+        log(
+            f"Translating batch {batch_index}/"
+            f"{total_batches}..."
         )
 
-        translated.append(hinglish)
+        batch_result = translate_batch(
+            texts,
+            batch_index
+        )
 
-        if index % 10 == 0 or index == total:
+        translated.extend(batch_result)
 
-            log(
-                f"Hinglish translation: "
-                f"{index}/{total} completed."
+        log(
+            f"Progress: {len(translated)}/{total} "
+            "subtitle cues completed."
+        )
+
+        if batch_index < total_batches:
+            time.sleep(
+                BATCH_DELAY + random.uniform(0, 3)
             )
-
-        time.sleep(
-            REQUEST_DELAY + random.uniform(0, 0.5)
-        )
 
     if len(translated) != total:
 
         raise RuntimeError(
-            "Subtitle count mismatch. "
-            "Translation was not completed."
+            "Incomplete translation. "
+            "Subtitle count mismatch."
         )
 
-    log("All Hinglish subtitle cues translated.")
+    log("All Hinglish cues translated successfully.")
 
     return translated
 
 
 # ============================================
-# CREATE WEBVTT SUBTITLE
+# CREATE WEBVTT
 # ============================================
 
 def create_vtt(original, translated):
@@ -310,7 +385,7 @@ def create_vtt(original, translated):
     if len(original) != len(translated):
 
         raise RuntimeError(
-            "Original and translated subtitle counts differ."
+            "Original and translated cue counts differ."
         )
 
     lines = [
@@ -320,25 +395,21 @@ def create_vtt(original, translated):
 
     for index, item in enumerate(original):
 
-        start = format_time(item["start"])
-        end = format_time(item["end"])
-
-        text = translated[index]
-
         lines.append(str(index + 1))
 
         lines.append(
-            f"{start} --> {end}"
+            f"{format_time(item['start'])} --> "
+            f"{format_time(item['end'])}"
         )
 
-        lines.append(text)
+        lines.append(translated[index])
         lines.append("")
 
     return "\n".join(lines)
 
 
 # ============================================
-# UPLOAD SUBTITLE TO SUPABASE
+# SAVE SUBTITLE TO SUPABASE
 # ============================================
 
 def save_subtitle(episode_id, vtt):
@@ -347,7 +418,7 @@ def save_subtitle(episode_id, vtt):
         f"subtitles/{episode_id}/hi-Latn.vtt"
     )
 
-    log("Uploading Hinglish subtitle to Supabase...")
+    log("Uploading Hinglish subtitle...")
 
     db.storage.from_(BUCKET).upload(
         filename,
@@ -365,8 +436,9 @@ def save_subtitle(episode_id, vtt):
     )
 
     if not public_url:
+
         raise RuntimeError(
-            "Could not obtain subtitle public URL."
+            "Could not obtain subtitle URL."
         )
 
     existing = (
@@ -386,12 +458,12 @@ def save_subtitle(episode_id, vtt):
 
     if existing.data:
 
-        db.table("anime_subtitles").update(
-            row
-        ).eq(
-            "id",
-            existing.data[0]["id"]
-        ).execute()
+        (
+            db.table("anime_subtitles")
+            .update(row)
+            .eq("id", existing.data[0]["id"])
+            .execute()
+        )
 
         log("Existing subtitle record updated.")
 
@@ -452,7 +524,9 @@ def main():
 
         log("================================")
         log("SUBTITLE GENERATION FAILED")
-        log(f"Error: {type(error).__name__}: {error}")
+        log(
+            f"Error: {type(error).__name__}: {error}"
+        )
         log("================================")
 
         raise
