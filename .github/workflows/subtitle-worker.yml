@@ -1,3 +1,4 @@
+
 name: AnimeNoona Hinglish Subtitle Generator
 
 on:
@@ -52,6 +53,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VIDEO_URL: ${{ inputs.video_url }}
           ANIME_KEY: ${{ inputs.anime_key }}
           ANIME_TITLE: ${{ inputs.anime_title }}
