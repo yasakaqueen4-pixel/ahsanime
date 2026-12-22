@@ -1,5 +1,7 @@
 
 import os
+import re
+import json
 import time
 import random
 import tempfile
@@ -7,18 +9,16 @@ from pathlib import Path
 
 import requests
 from faster_whisper import WhisperModel
-from deep_translator import GoogleTranslator
 from supabase import create_client
-from unidecode import unidecode
 
 
 # ============================================
-# ANIMENOONA HINGLISH SUBTITLE GENERATOR
-# Batch translation + retry + validation
+# ANIMENOONA - GEMINI HINGLISH GENERATOR
 # ============================================
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 VIDEO_URL = os.environ["VIDEO_URL"]
 
 ANIME_TITLE = os.environ.get("ANIME_TITLE", "BOFURI")
@@ -27,11 +27,15 @@ EPISODE = int(os.environ.get("EPISODE", "1"))
 LANGUAGE = "hi-Latn"
 BUCKET = "anime-media"
 
-BATCH_SIZE = 4
-MAX_RETRIES = 8
-BATCH_DELAY = 15
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_URL = (
+    "https://generativelanguage.googleapis.com/"
+    "v1beta/models/" + GEMINI_MODEL + ":generateContent"
+)
 
-SEPARATOR = "ANIMENOONA_CUE_SEPARATOR_827364"
+BATCH_SIZE = 8
+MAX_RETRIES = 6
+BATCH_DELAY = 3
 
 db = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -45,9 +49,7 @@ def log(message):
 # ============================================
 
 def format_time(seconds):
-
     ms = int(seconds * 1000)
-
     hours = ms // 3600000
     minutes = (ms % 3600000) // 60000
     secs = (ms % 60000) // 1000
@@ -64,7 +66,6 @@ def format_time(seconds):
 # ============================================
 
 def find_episode():
-
     log("Searching episode in Supabase...")
 
     result = (
@@ -90,9 +91,7 @@ def find_episode():
     if result.data:
         return result.data[0]
 
-    raise RuntimeError(
-        "Episode not found in anime_uploads."
-    )
+    raise RuntimeError("Episode not found in anime_uploads.")
 
 
 # ============================================
@@ -100,7 +99,6 @@ def find_episode():
 # ============================================
 
 def download_video():
-
     log("Downloading anime video...")
 
     response = requests.get(
@@ -108,7 +106,6 @@ def download_video():
         stream=True,
         timeout=(30, 300)
     )
-
     response.raise_for_status()
 
     temp = tempfile.NamedTemporaryFile(
@@ -117,11 +114,9 @@ def download_video():
     )
 
     try:
-
         for chunk in response.iter_content(
             chunk_size=1024 * 1024
         ):
-
             if chunk:
                 temp.write(chunk)
 
@@ -131,11 +126,9 @@ def download_video():
             raise RuntimeError("Downloaded video is empty.")
 
         log("Video download complete.")
-
         return temp.name
 
     except Exception:
-
         temp.close()
         Path(temp.name).unlink(missing_ok=True)
         raise
@@ -146,7 +139,6 @@ def download_video():
 # ============================================
 
 def transcribe(video_path):
-
     log("Loading Whisper model...")
 
     model = WhisperModel(
@@ -167,7 +159,6 @@ def transcribe(video_path):
     subtitles = []
 
     for segment in segments:
-
         sentence = segment.text.strip()
 
         if not sentence:
@@ -180,100 +171,146 @@ def transcribe(video_path):
         })
 
     if not subtitles:
+        raise RuntimeError("No speech detected in video.")
 
-        raise RuntimeError(
-            "No speech detected in video."
-        )
-
-    log(
-        f"Speech recognition complete: "
-        f"{len(subtitles)} cues."
-    )
-
+    log(f"Speech recognition complete: {len(subtitles)} cues.")
     return subtitles
 
 
 # ============================================
-# HINDI TO ROMAN HINGLISH
+# GEMINI JSON EXTRACTION
 # ============================================
 
-def romanize_hindi(text):
+def extract_json(text):
+    text = text.strip()
 
-    result = unidecode(text)
+    text = re.sub(
+        r"^```(?:json)?\s*",
+        "",
+        text,
+        flags=re.IGNORECASE
+    )
 
-    return " ".join(result.split()).strip()
+    text = re.sub(r"\s*```$", "", text)
+
+    start = text.find("[")
+    end = text.rfind("]")
+
+    if start == -1 or end == -1:
+        raise ValueError("Gemini did not return a JSON array.")
+
+    return json.loads(text[start:end + 1])
 
 
 # ============================================
-# TRANSLATE ONE BATCH
+# GEMINI HINGLISH TRANSLATION
 # ============================================
 
 def translate_batch(texts, batch_number):
 
-    last_error = None
+    prompt = """
+You are a professional anime subtitle translator.
 
-    combined_text = (
-        f"\n{SEPARATOR}\n"
-    ).join(texts)
+Translate every subtitle into natural Hindi spoken language,
+but WRITE THE HINDI USING ENGLISH/ROMAN LETTERS (HINGLISH).
+
+Important rules:
+1. Translate the meaning accurately.
+2. Output Roman Hindi, NOT Devanagari Hindi.
+3. Preserve character names and anime terminology.
+4. Keep each subtitle short and natural.
+5. Preserve the original order.
+6. Do not combine or remove subtitles.
+7. Do not add explanations or commentary.
+8. Return ONLY a valid JSON array of strings.
+9. The output array must contain exactly the same number
+   of entries as the input array.
+
+Examples:
+"Where are you going?" -> "Tum kahan ja rahe ho?"
+"I will protect everyone." -> "Main sabki raksha karungi."
+"Thank you very much." -> "Bahut bahut shukriya."
+
+Translate this JSON array:
+""" + json.dumps(texts, ensure_ascii=False)
+
+    last_error = None
 
     for attempt in range(1, MAX_RETRIES + 1):
 
         try:
-
-            translator = GoogleTranslator(
-                source="auto",
-                target="hi",
-                timeout=60
+            response = requests.post(
+                GEMINI_URL,
+                headers={
+                    "x-goog-api-key": GEMINI_API_KEY,
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "contents": [{
+                        "role": "user",
+                        "parts": [{"text": prompt}]
+                    }],
+                    "generationConfig": {
+                        "temperature": 0.2,
+                        "responseMimeType": "application/json"
+                    }
+                },
+                timeout=(30, 180)
             )
 
-            # One combined translation request
-            result = translator.translate(combined_text)
-
-            if not result or not result.strip():
-
-                raise ValueError(
-                    "Google returned an empty batch."
+            if response.status_code == 429:
+                raise RuntimeError(
+                    "Gemini API quota/rate limit reached: "
+                    + response.text[:500]
                 )
 
-            parts = result.split(SEPARATOR)
+            response.raise_for_status()
 
-            if len(parts) != len(texts):
+            data = response.json()
 
-                raise ValueError(
-                    "Batch separator mismatch. "
-                    f"Expected {len(texts)}, "
-                    f"received {len(parts)}."
+            candidates = data.get("candidates", [])
+
+            if not candidates:
+                raise RuntimeError(
+                    "Gemini returned no candidates: "
+                    + str(data)[:500]
                 )
 
-            translated = []
+            parts = (
+                candidates[0]
+                .get("content", {})
+                .get("parts", [])
+            )
 
-            for part in parts:
+            result_text = "".join(
+                part.get("text", "")
+                for part in parts
+            )
 
-                hindi = part.strip()
+            if not result_text.strip():
+                raise RuntimeError("Gemini returned empty text.")
 
-                if not hindi:
+            translated = extract_json(result_text)
 
-                    raise ValueError(
-                        "One translated cue is empty."
-                    )
-
-                hinglish = romanize_hindi(hindi)
-
-                if not hinglish:
-
-                    raise ValueError(
-                        "Roman conversion returned empty text."
-                    )
-
-                translated.append(hinglish)
+            if not isinstance(translated, list):
+                raise ValueError("Gemini output is not a list.")
 
             if len(translated) != len(texts):
-
                 raise ValueError(
-                    "Translation count mismatch."
+                    f"Expected {len(texts)} translations, "
+                    f"received {len(translated)}."
                 )
 
-            return translated
+            final = []
+
+            for item in translated:
+                if not isinstance(item, str) or not item.strip():
+                    raise ValueError("Empty subtitle translation.")
+
+                final.append(" ".join(item.split()).strip())
+
+            log(f"Batch {batch_number} translated successfully.")
+            return final
 
         except Exception as error:
 
@@ -288,22 +325,17 @@ def translate_batch(texts, batch_number):
             if attempt < MAX_RETRIES:
 
                 delay = min(
-                    60 * (2 ** (attempt - 1)),
-                    600
+                    15 * (2 ** (attempt - 1)),
+                    180
                 )
 
-                delay += random.uniform(1, 10)
+                delay += random.uniform(1, 5)
 
-                log(
-                    f"Waiting {delay:.1f} seconds "
-                    "before retry..."
-                )
-
+                log(f"Retrying after {delay:.1f} seconds...")
                 time.sleep(delay)
 
     raise RuntimeError(
-        f"Batch {batch_number} failed after "
-        f"{MAX_RETRIES} attempts: {last_error}"
+        f"Gemini batch {batch_number} failed: {last_error}"
     )
 
 
@@ -320,13 +352,9 @@ def make_hinglish(subtitles):
         total + BATCH_SIZE - 1
     ) // BATCH_SIZE
 
-    log("Starting batch Hinglish translation...")
+    log("Starting Gemini Hinglish translation...")
     log(f"Total cues: {total}")
     log(f"Total batches: {total_batches}")
-
-    # Allow temporary rate limits to cool down.
-    log("Waiting 90 seconds before translation...")
-    time.sleep(90)
 
     for batch_index, start in enumerate(
         range(0, total, BATCH_SIZE),
@@ -343,36 +371,30 @@ def make_hinglish(subtitles):
         ]
 
         log(
-            f"Translating batch {batch_index}/"
-            f"{total_batches}..."
+            f"Translating batch "
+            f"{batch_index}/{total_batches}..."
         )
 
-        batch_result = translate_batch(
+        result = translate_batch(
             texts,
             batch_index
         )
 
-        translated.extend(batch_result)
+        translated.extend(result)
 
         log(
-            f"Progress: {len(translated)}/{total} "
-            "subtitle cues completed."
+            f"Progress: {len(translated)}/{total} cues."
         )
 
         if batch_index < total_batches:
             time.sleep(
-                BATCH_DELAY + random.uniform(0, 3)
+                BATCH_DELAY + random.uniform(0, 2)
             )
 
     if len(translated) != total:
+        raise RuntimeError("Subtitle count mismatch.")
 
-        raise RuntimeError(
-            "Incomplete translation. "
-            "Subtitle count mismatch."
-        )
-
-    log("All Hinglish cues translated successfully.")
-
+    log("All Hinglish translations completed.")
     return translated
 
 
@@ -383,15 +405,9 @@ def make_hinglish(subtitles):
 def create_vtt(original, translated):
 
     if len(original) != len(translated):
+        raise RuntimeError("Original and translated counts differ.")
 
-        raise RuntimeError(
-            "Original and translated cue counts differ."
-        )
-
-    lines = [
-        "WEBVTT",
-        ""
-    ]
+    lines = ["WEBVTT", ""]
 
     for index, item in enumerate(original):
 
@@ -414,9 +430,7 @@ def create_vtt(original, translated):
 
 def save_subtitle(episode_id, vtt):
 
-    filename = (
-        f"subtitles/{episode_id}/hi-Latn.vtt"
-    )
+    filename = f"subtitles/{episode_id}/hi-Latn.vtt"
 
     log("Uploading Hinglish subtitle...")
 
@@ -436,10 +450,7 @@ def save_subtitle(episode_id, vtt):
     )
 
     if not public_url:
-
-        raise RuntimeError(
-            "Could not obtain subtitle URL."
-        )
+        raise RuntimeError("Could not obtain subtitle URL.")
 
     existing = (
         db.table("anime_subtitles")
@@ -490,7 +501,7 @@ def main():
     try:
 
         log("================================")
-        log("ANIMENOONA HINGLISH GENERATOR")
+        log("ANIMENOONA GEMINI HINGLISH")
         log("================================")
 
         episode = find_episode()
@@ -524,9 +535,7 @@ def main():
 
         log("================================")
         log("SUBTITLE GENERATION FAILED")
-        log(
-            f"Error: {type(error).__name__}: {error}"
-        )
+        log(f"Error: {type(error).__name__}: {error}")
         log("================================")
 
         raise
@@ -534,9 +543,7 @@ def main():
     finally:
 
         if video_path and Path(video_path).exists():
-
             Path(video_path).unlink()
-
             log("Temporary video deleted.")
 
 
