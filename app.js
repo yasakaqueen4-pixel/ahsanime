@@ -1,4 +1,4 @@
-```javascript
+
 /* =========================================================
    ANIMENOONA — COMPLETE APP.JS
    Supabase Auth + Anime Library + Player
@@ -264,7 +264,6 @@ async function checkAdmin(user) {
 async function setCurrentUser(user) {
   state.user = user || null;
   await checkAdmin(state.user);
-  if (state.isAdmin) createSubtitleAdminPanel();
 }
 
 async function account(mode) {
@@ -376,7 +375,7 @@ async function updatePassword() {
   }
 }
 
-/* 8. LOAD ANIME AND SUBTITLE RECORDS */
+/* 8. LOAD ANIME */
 async function loadAnime() {
   if (el.animeGrid) {
     el.animeGrid.innerHTML = '<div class="empty-state">Loading anime...</div>';
@@ -396,8 +395,6 @@ async function loadAnime() {
     renderAnime();
     renderWatchlist();
     renderContinue();
-
-    if (state.isAdmin) populateSubtitleAnimeSelect();
 
     say(el.playerMessage, state.anime.length
       ? `${state.anime.length} anime loaded.`
@@ -602,14 +599,17 @@ async function playEpisode(index) {
 }
 
 /* 14. PERSISTENT SUBTITLE SYSTEM */
+/* IMPORTANT:
+   Worker saves anime_subtitles.episode_id = anime_uploads.id.
+   Therefore lookup must use episode.id, not anime_key/episode.
+*/
 async function getEpisodeSubtitles(anime, episode) {
-  if (!anime || !episode) return [];
+  if (!anime || !episode?.id) return [];
 
   const { data, error } = await db
     .from(SUBTITLE_TABLE)
-    .select("id, anime_key, anime_title, episode, language, subtitle_url")
-    .eq("anime_key", anime.key)
-    .eq("episode", Number(episode.episode))
+    .select("id, episode_id, language, subtitle_url")
+    .eq("episode_id", episode.id)
     .order("created_at", { ascending: true });
 
   if (error) {
@@ -643,6 +643,7 @@ async function loadSubtitleOptions() {
       ? `${state.subtitles.length} subtitle language(s) available.`
       : "No subtitles uploaded for this episode.");
   } catch (error) {
+    console.error("Subtitle loading:", error);
     say(el.subtitleStatus, "Could not load subtitles. Check the subtitle database.", true);
   }
 }
@@ -682,105 +683,10 @@ function applySubtitle() {
 
   el.animeVideo.appendChild(track);
 
-  // Explicitly enable the selected caption track after it loads.
-  track.addEventListener("load", () => {
-    track.track.mode = "showing";
-  });
-
   say(el.subtitleStatus, `${languageLabel(subtitle.language)} selected.`);
 }
 
-/* 15. ADMIN SUBTITLE UPLOAD PANEL */
-function createSubtitleAdminPanel() {
-  if (!el.adminDashboard || $("subtitleAdminPanel")) return;
-
-  const panel = document.createElement("div");
-  panel.id = "subtitleAdminPanel";
-  panel.className = "admin-card";
-
-  panel.innerHTML = `
-    <h3>Upload Episode Subtitles</h3>
-
-    <div class="form-group">
-      <label for="subtitleAnimeSelect">Select Anime</label>
-      <select id="subtitleAnimeSelect">
-        <option value="">Select Anime</option>
-      </select>
-    </div>
-
-    <div class="form-group">
-      <label for="subtitleEpisodeSelect">Select Episode</label>
-      <select id="subtitleEpisodeSelect">
-        <option value="">Select Episode</option>
-      </select>
-    </div>
-
-    <div class="form-group">
-      <label for="subtitleLanguageUpload">Subtitle Language</label>
-      <select id="subtitleLanguageUpload">
-        <option value="en">English</option>
-        <option value="ja">Japanese</option>
-        <option value="hi">Hindi (देवनागरी)</option>
-        <option value="hi-Latn">Hindi (Hinglish)</option>
-      </select>
-    </div>
-
-    <div class="form-group">
-      <label for="subtitleFileUpload">Subtitle File (.vtt)</label>
-      <input id="subtitleFileUpload" type="file" accept=".vtt,text/vtt">
-    </div>
-
-    <button id="subtitleUploadButton" class="btn btn-primary" type="button">
-      Upload Subtitle
-    </button>
-
-    <p id="subtitleUploadMessage" class="status-message" aria-live="polite"></p>
-  `;
-
-  el.adminDashboard.appendChild(panel);
-
-  $("subtitleAnimeSelect")?.addEventListener("change", populateSubtitleEpisodeSelect);
-  $("subtitleUploadButton")?.addEventListener("click", uploadSubtitle);
-
-  populateSubtitleAnimeSelect();
-}
-
-function populateSubtitleAnimeSelect() {
-  const select = $("subtitleAnimeSelect");
-  if (!select) return;
-
-  const previous = select.value;
-
-  select.innerHTML = `
-    <option value="">Select Anime</option>
-    ${state.anime.map((anime) =>
-      `<option value="${escapeHTML(anime.key)}">${escapeHTML(anime.title)}</option>`
-    ).join("")}
-  `;
-
-  if (state.anime.some((anime) => anime.key === previous)) {
-    select.value = previous;
-  }
-
-  populateSubtitleEpisodeSelect();
-}
-
-function populateSubtitleEpisodeSelect() {
-  const anime = findAnime($("subtitleAnimeSelect")?.value || "");
-  const select = $("subtitleEpisodeSelect");
-  if (!select) return;
-
-  if (!anime) {
-    select.innerHTML = '<option value="">Select Episode</option>';
-    return;
-  }
-
-  select.innerHTML = anime.episodes.map((episode) =>
-    `<option value="${episode.episode}">Episode ${episode.episode}</option>`
-  ).join("");
-}
-
-/* 16. SUPABASE STORAGE */
+/* 15. SUPABASE STORAGE */
 async function uploadToStorage(file, folder) {
   if (!file) return null;
 
@@ -801,7 +707,7 @@ async function uploadToStorage(file, folder) {
   return data.publicUrl;
 }
 
-/* 17. ADMIN VIDEO AND POSTER UPLOAD */
+/* 16. ADMIN VIDEO AND POSTER UPLOAD */
 async function uploadAnime(event) {
   event.preventDefault();
 
@@ -876,80 +782,7 @@ async function uploadAnime(event) {
   }
 }
 
-/* 18. ADMIN SUBTITLE UPLOAD — DATABASE SAVED */
-async function uploadSubtitle() {
-  const message = $("subtitleUploadMessage");
-  const button = $("subtitleUploadButton");
-
-  if (!state.user || !state.isAdmin) {
-    say(message, "Admin access required.", true);
-    return;
-  }
-
-  const anime = findAnime($("subtitleAnimeSelect")?.value || "");
-  const episode = Number($("subtitleEpisodeSelect")?.value);
-  const language = $("subtitleLanguageUpload")?.value;
-  const file = $("subtitleFileUpload")?.files?.[0];
-
-  if (!anime || !episode || !language || !file) {
-    say(message, "Select anime, episode, language and subtitle file.", true);
-    return;
-  }
-
-  if (!file.name.toLowerCase().endsWith(".vtt")) {
-    say(message, "Only WebVTT (.vtt) files are supported.", true);
-    return;
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    say(message, "Subtitle file must be under 5 MB.", true);
-    return;
-  }
-
-  setButtonLoading(button, true, "Uploading...");
-
-  try {
-    const content = (await file.text()).replace(/^\uFEFF/, "").trimStart();
-
-    if (!content.startsWith("WEBVTT")) {
-      throw new Error("Invalid subtitle file. It must start with WEBVTT.");
-    }
-
-    say(message, "Uploading subtitle file...");
-    const subtitleUrl = await uploadToStorage(file, "subtitles");
-
-    const record = {
-      anime_key: anime.key,
-      anime_title: anime.title,
-      episode,
-      language,
-      subtitle_url: subtitleUrl
-    };
-
-    const { error } = await db
-      .from(SUBTITLE_TABLE)
-      .upsert(record, { onConflict: "anime_key,episode,language" });
-
-    if (error) throw error;
-
-    say(message, `${languageLabel(language)} subtitle uploaded successfully!`);
-    $("subtitleFileUpload").value = "";
-
-    if (
-      state.currentAnime?.key === anime.key &&
-      Number(state.currentEpisode?.episode) === episode
-    ) {
-      await loadSubtitleOptions();
-    }
-  } catch (error) {
-    console.error("Subtitle upload:", error);
-    say(message, error.message || "Subtitle upload failed.", true);
-  } finally {
-    setButtonLoading(button, false);
-  }
-}
-
-/* 19. EVENT LISTENERS */
+/* 17. EVENT LISTENERS */
 el.loginBtn?.addEventListener("click", () => account("login"));
 el.signupBtn?.addEventListener("click", () => account("signup"));
 el.logoutBtn?.addEventListener("click", logout);
@@ -996,7 +829,7 @@ document.addEventListener("click", (event) => {
   if (action === "continue") watchAnime(key, button.dataset.episode);
 });
 
-/* 20. AUTH INITIALIZATION */
+/* 18. AUTH INITIALIZATION */
 function detectRecoveryMode() {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   return params.get("type") === "recovery";
@@ -1028,7 +861,7 @@ async function initAuth() {
   });
 }
 
-/* 21. INITIALIZE WEBSITE */
+/* 19. INITIALIZE WEBSITE */
 async function init() {
   console.log("AnimeNoona initializing...");
 
@@ -1039,8 +872,6 @@ async function init() {
     await initAuth();
     await loadAnime();
 
-    if (state.isAdmin) createSubtitleAdminPanel();
-
     console.log("AnimeNoona ready!");
   } catch (error) {
     console.error("Initialization error:", error);
@@ -1049,4 +880,3 @@ async function init() {
 }
 
 init();
-```
