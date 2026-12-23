@@ -14,6 +14,7 @@ from supabase import create_client
 
 # ============================================
 # ANIMENOONA - GEMINI HINGLISH GENERATOR
+# AUTO + MANUAL MODEL SELECTION
 # ============================================
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
@@ -22,20 +23,57 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 VIDEO_URL = os.environ["VIDEO_URL"]
 
 ANIME_TITLE = os.environ.get("ANIME_TITLE", "BOFURI")
+ANIME_KEY = os.environ.get("ANIME_KEY", "")
 EPISODE = int(os.environ.get("EPISODE", "1"))
 
 LANGUAGE = "hi-Latn"
 BUCKET = "anime-media"
 
-GEMINI_MODEL = "gemini-3.5-flash-lite"
+# ============================================
+# GEMINI MODEL CONFIGURATION
+# ============================================
+
+REQUESTED_MODEL = os.environ.get(
+    "GEMINI_MODEL", "auto"
+).strip()
+
+# Previously tested default model.
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+# Manual choices supplied by the workflow.
+ALLOWED_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-helium",
+]
+
+if REQUESTED_MODEL.lower() == "auto":
+    ACTIVE_MODEL = DEFAULT_MODEL
+elif REQUESTED_MODEL in ALLOWED_MODELS:
+    ACTIVE_MODEL = REQUESTED_MODEL
+else:
+    raise ValueError(
+        f"Unsupported model selection: {REQUESTED_MODEL}"
+    )
+
 GEMINI_URL = (
     "https://generativelanguage.googleapis.com/"
-    "v1beta/models/" + GEMINI_MODEL + ":generateContent"
+    "v1beta/models/"
+    + ACTIVE_MODEL
+    + ":generateContent"
 )
+
+# ============================================
+# TRANSLATION SETTINGS
+# ============================================
 
 BATCH_SIZE = 8
 MAX_RETRIES = 6
-BATCH_DELAY = 3
+BATCH_DELAY = 5
+
+REQUEST_TIMEOUT = (30, 180)
 
 db = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -49,7 +87,9 @@ def log(message):
 # ============================================
 
 def format_time(seconds):
+
     ms = int(seconds * 1000)
+
     hours = ms // 3600000
     minutes = (ms % 3600000) // 60000
     secs = (ms % 60000) // 1000
@@ -66,6 +106,7 @@ def format_time(seconds):
 # ============================================
 
 def find_episode():
+
     log("Searching episode in Supabase...")
 
     result = (
@@ -91,7 +132,9 @@ def find_episode():
     if result.data:
         return result.data[0]
 
-    raise RuntimeError("Episode not found in anime_uploads.")
+    raise RuntimeError(
+        "Episode not found in anime_uploads."
+    )
 
 
 # ============================================
@@ -99,6 +142,7 @@ def find_episode():
 # ============================================
 
 def download_video():
+
     log("Downloading anime video...")
 
     response = requests.get(
@@ -106,6 +150,7 @@ def download_video():
         stream=True,
         timeout=(30, 300)
     )
+
     response.raise_for_status()
 
     temp = tempfile.NamedTemporaryFile(
@@ -114,23 +159,30 @@ def download_video():
     )
 
     try:
+
         for chunk in response.iter_content(
             chunk_size=1024 * 1024
         ):
+
             if chunk:
                 temp.write(chunk)
 
         temp.close()
 
         if Path(temp.name).stat().st_size == 0:
-            raise RuntimeError("Downloaded video is empty.")
+            raise RuntimeError(
+                "Downloaded video is empty."
+            )
 
         log("Video download complete.")
+
         return temp.name
 
     except Exception:
+
         temp.close()
         Path(temp.name).unlink(missing_ok=True)
+
         raise
 
 
@@ -139,6 +191,7 @@ def download_video():
 # ============================================
 
 def transcribe(video_path):
+
     log("Loading Whisper model...")
 
     model = WhisperModel(
@@ -159,6 +212,7 @@ def transcribe(video_path):
     subtitles = []
 
     for segment in segments:
+
         sentence = segment.text.strip()
 
         if not sentence:
@@ -171,9 +225,15 @@ def transcribe(video_path):
         })
 
     if not subtitles:
-        raise RuntimeError("No speech detected in video.")
+        raise RuntimeError(
+            "No speech detected in video."
+        )
 
-    log(f"Speech recognition complete: {len(subtitles)} cues.")
+    log(
+        f"Speech recognition complete: "
+        f"{len(subtitles)} cues."
+    )
+
     return subtitles
 
 
@@ -182,6 +242,7 @@ def transcribe(video_path):
 # ============================================
 
 def extract_json(text):
+
     text = text.strip()
 
     text = re.sub(
@@ -191,19 +252,28 @@ def extract_json(text):
         flags=re.IGNORECASE
     )
 
-    text = re.sub(r"\s*```$", "", text)
+    text = re.sub(
+        r"\s*```$",
+        "",
+        text
+    )
 
     start = text.find("[")
     end = text.rfind("]")
 
     if start == -1 or end == -1:
-        raise ValueError("Gemini did not return a JSON array.")
 
-    return json.loads(text[start:end + 1])
+        raise ValueError(
+            "Gemini did not return a JSON array."
+        )
+
+    return json.loads(
+        text[start:end + 1]
+    )
 
 
 # ============================================
-# GEMINI HINGLISH TRANSLATION
+# GEMINI TRANSLATION
 # ============================================
 
 def translate_batch(texts, batch_number):
@@ -214,63 +284,110 @@ You are a professional anime subtitle translator.
 Translate every subtitle into natural Hindi spoken language,
 but WRITE THE HINDI USING ENGLISH/ROMAN LETTERS (HINGLISH).
 
-Important rules:
+IMPORTANT RULES:
+
 1. Translate the meaning accurately.
 2. Output Roman Hindi, NOT Devanagari Hindi.
-3. Preserve character names and anime terminology.
-4. Keep each subtitle short and natural.
-5. Preserve the original order.
-6. Do not combine or remove subtitles.
-7. Do not add explanations or commentary.
-8. Return ONLY a valid JSON array of strings.
-9. The output array must contain exactly the same number
-   of entries as the input array.
+3. Preserve character names.
+4. Preserve anime terminology.
+5. Keep each subtitle short and natural.
+6. Preserve original order.
+7. Do not combine subtitles.
+8. Do not remove subtitles.
+9. Do not add explanations.
+10. Return ONLY a valid JSON array of strings.
+11. Output exactly the same number of entries as input.
 
 Examples:
-"Where are you going?" -> "Tum kahan ja rahe ho?"
-"I will protect everyone." -> "Main sabki raksha karungi."
-"Thank you very much." -> "Bahut bahut shukriya."
+
+"Where are you going?"
+-> "Tum kahan ja rahe ho?"
+
+"I will protect everyone."
+-> "Main sabki raksha karungi."
+
+"Thank you very much."
+-> "Bahut bahut shukriya."
 
 Translate this JSON array:
-""" + json.dumps(texts, ensure_ascii=False)
+
+""" + json.dumps(
+        texts,
+        ensure_ascii=False
+    )
 
     last_error = None
 
     for attempt in range(1, MAX_RETRIES + 1):
 
         try:
+
             response = requests.post(
                 GEMINI_URL,
+
                 headers={
                     "x-goog-api-key": GEMINI_API_KEY,
                     "Content-Type": "application/json"
                 },
+
                 json={
                     "contents": [{
                         "role": "user",
-                        "parts": [{"text": prompt}]
+                        "parts": [{
+                            "text": prompt
+                        }]
                     }],
+
                     "generationConfig": {
                         "temperature": 0.2,
                         "responseMimeType": "application/json"
                     }
                 },
-                timeout=(30, 180)
+
+                timeout=REQUEST_TIMEOUT
             )
 
+            # Rate limit
             if response.status_code == 429:
+
                 raise RuntimeError(
                     "Gemini API quota/rate limit reached: "
                     + response.text[:500]
+                )
+
+            # Temporary server errors
+            if response.status_code in (
+                500, 502, 503, 504
+            ):
+
+                raise RuntimeError(
+                    f"Gemini server error "
+                    f"{response.status_code}: "
+                    + response.text[:300]
+                )
+
+            # Invalid model or API key
+            if response.status_code in (
+                400, 401, 403, 404
+            ):
+
+                raise RuntimeError(
+                    f"Gemini request rejected "
+                    f"({response.status_code}). "
+                    f"Check model availability, API key "
+                    f"and quota: {response.text[:500]}"
                 )
 
             response.raise_for_status()
 
             data = response.json()
 
-            candidates = data.get("candidates", [])
+            candidates = data.get(
+                "candidates", []
+            )
 
             if not candidates:
+
                 raise RuntimeError(
                     "Gemini returned no candidates: "
                     + str(data)[:500]
@@ -288,14 +405,23 @@ Translate this JSON array:
             )
 
             if not result_text.strip():
-                raise RuntimeError("Gemini returned empty text.")
 
-            translated = extract_json(result_text)
+                raise RuntimeError(
+                    "Gemini returned empty text."
+                )
+
+            translated = extract_json(
+                result_text
+            )
 
             if not isinstance(translated, list):
-                raise ValueError("Gemini output is not a list.")
+
+                raise ValueError(
+                    "Gemini output is not a list."
+                )
 
             if len(translated) != len(texts):
+
                 raise ValueError(
                     f"Expected {len(texts)} translations, "
                     f"received {len(translated)}."
@@ -304,12 +430,25 @@ Translate this JSON array:
             final = []
 
             for item in translated:
-                if not isinstance(item, str) or not item.strip():
-                    raise ValueError("Empty subtitle translation.")
 
-                final.append(" ".join(item.split()).strip())
+                if (
+                    not isinstance(item, str)
+                    or not item.strip()
+                ):
 
-            log(f"Batch {batch_number} translated successfully.")
+                    raise ValueError(
+                        "Empty subtitle translation."
+                    )
+
+                final.append(
+                    " ".join(item.split()).strip()
+                )
+
+            log(
+                f"Batch {batch_number} translated "
+                f"successfully using {ACTIVE_MODEL}."
+            )
+
             return final
 
         except Exception as error:
@@ -325,17 +464,22 @@ Translate this JSON array:
             if attempt < MAX_RETRIES:
 
                 delay = min(
-                    15 * (2 ** (attempt - 1)),
-                    180
+                    30 * (2 ** (attempt - 1)),
+                    240
                 )
 
-                delay += random.uniform(1, 5)
+                delay += random.uniform(2, 8)
 
-                log(f"Retrying after {delay:.1f} seconds...")
+                log(
+                    f"Retrying after "
+                    f"{delay:.1f} seconds..."
+                )
+
                 time.sleep(delay)
 
     raise RuntimeError(
-        f"Gemini batch {batch_number} failed: {last_error}"
+        f"Gemini batch {batch_number} failed: "
+        f"{last_error}"
     )
 
 
@@ -346,6 +490,7 @@ Translate this JSON array:
 def make_hinglish(subtitles):
 
     total = len(subtitles)
+
     translated = []
 
     total_batches = (
@@ -353,6 +498,10 @@ def make_hinglish(subtitles):
     ) // BATCH_SIZE
 
     log("Starting Gemini Hinglish translation...")
+
+    log(f"Requested model: {REQUESTED_MODEL}")
+    log(f"Active model: {ACTIVE_MODEL}")
+
     log(f"Total cues: {total}")
     log(f"Total batches: {total_batches}")
 
@@ -383,18 +532,27 @@ def make_hinglish(subtitles):
         translated.extend(result)
 
         log(
-            f"Progress: {len(translated)}/{total} cues."
+            f"Progress: "
+            f"{len(translated)}/{total} cues."
         )
 
         if batch_index < total_batches:
+
             time.sleep(
-                BATCH_DELAY + random.uniform(0, 2)
+                BATCH_DELAY
+                + random.uniform(0, 2)
             )
 
     if len(translated) != total:
-        raise RuntimeError("Subtitle count mismatch.")
 
-    log("All Hinglish translations completed.")
+        raise RuntimeError(
+            "Subtitle count mismatch."
+        )
+
+    log(
+        "All Hinglish translations completed."
+    )
+
     return translated
 
 
@@ -405,9 +563,15 @@ def make_hinglish(subtitles):
 def create_vtt(original, translated):
 
     if len(original) != len(translated):
-        raise RuntimeError("Original and translated counts differ.")
 
-    lines = ["WEBVTT", ""]
+        raise RuntimeError(
+            "Original and translated counts differ."
+        )
+
+    lines = [
+        "WEBVTT",
+        ""
+    ]
 
     for index, item in enumerate(original):
 
@@ -418,7 +582,10 @@ def create_vtt(original, translated):
             f"{format_time(item['end'])}"
         )
 
-        lines.append(translated[index])
+        lines.append(
+            translated[index]
+        )
+
         lines.append("")
 
     return "\n".join(lines)
@@ -430,13 +597,16 @@ def create_vtt(original, translated):
 
 def save_subtitle(episode_id, vtt):
 
-    filename = f"subtitles/{episode_id}/hi-Latn.vtt"
+    filename = (
+        f"subtitles/{episode_id}/{LANGUAGE}.vtt"
+    )
 
     log("Uploading Hinglish subtitle...")
 
     db.storage.from_(BUCKET).upload(
         filename,
         vtt.encode("utf-8"),
+
         file_options={
             "content-type": "text/vtt; charset=utf-8",
             "upsert": "true"
@@ -450,7 +620,10 @@ def save_subtitle(episode_id, vtt):
     )
 
     if not public_url:
-        raise RuntimeError("Could not obtain subtitle URL.")
+
+        raise RuntimeError(
+            "Could not obtain subtitle URL."
+        )
 
     existing = (
         db.table("anime_subtitles")
@@ -476,18 +649,29 @@ def save_subtitle(episode_id, vtt):
             .execute()
         )
 
-        log("Existing subtitle record updated.")
+        log(
+            "Existing subtitle record updated."
+        )
 
     else:
 
-        db.table("anime_subtitles").insert(
-            row
-        ).execute()
+        (
+            db.table("anime_subtitles")
+            .insert(row)
+            .execute()
+        )
 
-        log("New subtitle record created.")
+        log(
+            "New subtitle record created."
+        )
 
-    log("Hinglish subtitle saved successfully!")
-    log(f"Subtitle URL: {public_url}")
+    log(
+        "Hinglish subtitle saved successfully!"
+    )
+
+    log(
+        f"Subtitle URL: {public_url}"
+    )
 
 
 # ============================================
@@ -504,6 +688,26 @@ def main():
         log("ANIMENOONA GEMINI HINGLISH")
         log("================================")
 
+        log(
+            f"Anime key: {ANIME_KEY}"
+        )
+
+        log(
+            f"Anime title: {ANIME_TITLE}"
+        )
+
+        log(
+            f"Episode: {EPISODE}"
+        )
+
+        log(
+            f"Requested Gemini model: {REQUESTED_MODEL}"
+        )
+
+        log(
+            f"Active Gemini model: {ACTIVE_MODEL}"
+        )
+
         episode = find_episode()
 
         log(
@@ -513,9 +717,13 @@ def main():
 
         video_path = download_video()
 
-        subtitles = transcribe(video_path)
+        subtitles = transcribe(
+            video_path
+        )
 
-        translated = make_hinglish(subtitles)
+        translated = make_hinglish(
+            subtitles
+        )
 
         vtt = create_vtt(
             subtitles,
@@ -534,17 +742,31 @@ def main():
     except Exception as error:
 
         log("================================")
-        log("SUBTITLE GENERATION FAILED")
-        log(f"Error: {type(error).__name__}: {error}")
+
+        log(
+            "SUBTITLE GENERATION FAILED"
+        )
+
+        log(
+            f"Error: {type(error).__name__}: {error}"
+        )
+
         log("================================")
 
         raise
 
     finally:
 
-        if video_path and Path(video_path).exists():
+        if (
+            video_path
+            and Path(video_path).exists()
+        ):
+
             Path(video_path).unlink()
-            log("Temporary video deleted.")
+
+            log(
+                "Temporary video deleted."
+            )
 
 
 if __name__ == "__main__":
