@@ -1,4 +1,3 @@
-
 name: AnimeNoona Hinglish Subtitle Generator
 
 on:
@@ -23,6 +22,19 @@ on:
         description: "Episode number"
         required: true
         type: string
+
+      model:
+        description: "Select Gemini translation model"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - gemini-3.5-flash-lite
+          - gemini-3.1-flash-lite
+          - gemini-3.8-flash
+          - gemini-4-hydrogen
+          - gemini-helium
 
 permissions:
   contents: read
@@ -54,9 +66,12 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
           VIDEO_URL: ${{ inputs.video_url }}
           ANIME_KEY: ${{ inputs.anime_key }}
           ANIME_TITLE: ${{ inputs.anime_title }}
           EPISODE: ${{ inputs.episode }}
+
+          GEMINI_MODEL: ${{ inputs.model }}
 
         run: python subtitle-worker/worker.py
