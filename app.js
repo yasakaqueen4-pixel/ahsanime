@@ -1,9 +1,10 @@
 
 /* =========================================================
-   ANIMENOONA — COMPLETE APP.JS
+   ANIMENOONA — UPDATED COMPLETE APP.JS
    Supabase Auth + Anime Library + Player
    Persistent Subtitles + Watchlist + Continue Watching
-   Admin Video, Poster and Subtitle Uploads
+   Admin Video and Poster Upload
+   Header Genres Dropdown Support
 ========================================================= */
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
@@ -27,6 +28,9 @@ const el = {
   mainNav: $("mainNav"),
   logoutBtn: $("logoutBtn"),
   user: $("user"),
+
+  genresBtn: $("genresBtn"),
+  genresMenu: $("genresMenu"),
 
   exploreBtn: $("exploreBtn"),
   heroWatchBtn: $("heroWatchBtn"),
@@ -232,7 +236,12 @@ function findAnime(key) {
 function updateAuthUI() {
   const loggedIn = Boolean(state.user);
 
-  if (el.user) el.user.textContent = loggedIn ? state.user.email : "Guest";
+  // Public header mein email display nahi hoga.
+  if (el.user) {
+    el.user.textContent = "";
+    el.user.hidden = true;
+  }
+
   if (el.logoutBtn) el.logoutBtn.hidden = !loggedIn;
   if (el.adminDashboard) el.adminDashboard.hidden = !state.isAdmin;
 }
@@ -409,7 +418,7 @@ async function loadAnime() {
   }
 }
 
-/* 9. SEARCH AND FILTER */
+/* 9. SEARCH AND GENRE FILTER */
 function getFilteredAnime() {
   const search = el.searchInput?.value.toLowerCase().trim() || "";
   const genre = el.genreFilter?.value || "all";
@@ -427,6 +436,16 @@ function getFilteredAnime() {
 
     return searchMatch && genreMatch;
   });
+}
+
+function selectGenre(genre) {
+  if (!el.genreFilter) return;
+
+  el.genreFilter.value = genre || "all";
+  renderAnime();
+  scrollToSection("anime");
+
+  if (el.genresMenu) el.genresMenu.hidden = true;
 }
 
 /* 10. ANIME CARDS */
@@ -599,10 +618,6 @@ async function playEpisode(index) {
 }
 
 /* 14. PERSISTENT SUBTITLE SYSTEM */
-/* IMPORTANT:
-   Worker saves anime_subtitles.episode_id = anime_uploads.id.
-   Therefore lookup must use episode.id, not anime_key/episode.
-*/
 async function getEpisodeSubtitles(anime, episode) {
   if (!anime || !episode?.id) return [];
 
@@ -682,7 +697,6 @@ function applySubtitle() {
   });
 
   el.animeVideo.appendChild(track);
-
   say(el.subtitleStatus, `${languageLabel(subtitle.language)} selected.`);
 }
 
@@ -812,6 +826,33 @@ el.heroWatchBtn?.addEventListener("click", () => {
 
 el.menuBtn?.addEventListener("click", () => {
   el.mainNav?.classList.toggle("open");
+});
+
+/* Header Genres dropdown */
+el.genresBtn?.addEventListener("click", (event) => {
+  event.stopPropagation();
+
+  if (el.genresMenu) {
+    el.genresMenu.hidden = !el.genresMenu.hidden;
+  }
+});
+
+el.genresMenu?.addEventListener("click", (event) => {
+  const item = event.target.closest("[data-genre]");
+  if (!item) return;
+
+  event.preventDefault();
+  selectGenre(item.dataset.genre);
+});
+
+document.addEventListener("click", (event) => {
+  if (
+    el.genresMenu &&
+    !el.genresMenu.contains(event.target) &&
+    !el.genresBtn?.contains(event.target)
+  ) {
+    el.genresMenu.hidden = true;
+  }
 });
 
 el.mainNav?.querySelectorAll("a").forEach((link) => {
