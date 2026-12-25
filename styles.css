@@ -1,6 +1,6 @@
 /* =====================================================
-   ANIMENOONA — BLACK & GOLD STREAMING DESIGN
-   Responsive Desktop + Android Mobile
+   ANIMENOONA — PREMIUM BLACK & GOLD DESIGN
+   Desktop + Android Responsive
 ===================================================== */
 
 :root {
@@ -14,7 +14,6 @@
   --muted: #a1a3af;
   --border: #292b36;
   --red: #ed171e;
-  --radius: 15px;
 }
 
 * {
@@ -119,10 +118,6 @@ img {
   font-size: 14px;
   font-weight: 600;
   transition: background .2s, color .2s;
-}
-
-.nav-link:first-letter {
-  font-size: 20px;
 }
 
 .nav-link:hover {
@@ -517,6 +512,7 @@ img {
 .library-controls {
   display: flex;
   justify-content: flex-end;
+  gap: 10px;
   margin-bottom: 13px;
 }
 
@@ -752,13 +748,6 @@ select option {
   font-size: 10px;
 }
 
-.continue-grid .empty-state,
-.watchlist-grid .empty-state {
-  padding: 15px 5px;
-}
-
-/* EMPTY STATE */
-
 .empty-state {
   grid-column: 1 / -1;
   padding: 25px 12px;
@@ -906,11 +895,6 @@ select option {
   border-color: var(--gold);
 }
 
-.form-group small {
-  color: var(--muted);
-  font-size: 10px;
-}
-
 .account-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -938,6 +922,7 @@ select option {
 .admin-container {
   display: grid;
   grid-template-columns: minmax(0, 650px);
+  gap: 18px;
 }
 
 /* FOOTER */
@@ -979,6 +964,7 @@ select:focus-visible {
 /* TABLET */
 
 @media (max-width: 1100px) {
+
   .main-content {
     margin-left: 200px;
   }
@@ -1207,10 +1193,12 @@ select:focus-visible {
 /* REDUCED MOTION */
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
     scroll-behavior: auto !important;
     transition: none !important;
   }
+
 }
