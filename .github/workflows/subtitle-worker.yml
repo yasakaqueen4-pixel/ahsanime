@@ -1,4 +1,3 @@
-
 name: AnimeNoona Hinglish Subtitle Generator
 
 on:
@@ -75,7 +74,8 @@ jobs:
           ANIME_TITLE: ${{ inputs.anime_title }}
           EPISODE: ${{ inputs.episode }}
 
-          GEMINI_MODEL: ${{ inputs.model }}
+          MODEL_SELECTION: ${{ inputs.model }}
           AI_MODEL: ${{ inputs.model }}
+          GEMINI_MODEL: ${{ inputs.model }}
 
         run: python subtitle-worker/worker.py
