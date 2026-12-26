@@ -1,4 +1,3 @@
-
 import os
 import re
 import json
@@ -11,33 +10,34 @@ import requests
 from faster_whisper import WhisperModel
 from supabase import create_client
 
-
-# ============================================
-# ANIMENOONA - HINGLISH ROMAN GENERATOR
+# ============================================================
+# ANIMENOONA - HINGLISH ROMAN SUBTITLE GENERATOR
 # GEMINI + INFERWAY QWEN
-# ============================================
+# ============================================================
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 VIDEO_URL = os.environ["VIDEO_URL"]
 
-ANIME_TITLE = os.environ.get("ANIME_TITLE", "BOFURI")
-ANIME_KEY = os.environ.get("ANIME_KEY", "")
+ANIME_TITLE = os.environ.get("ANIME_TITLE", "BOFURI").strip()
+ANIME_KEY = os.environ.get("ANIME_KEY", "").strip()
 EPISODE = int(os.environ.get("EPISODE", "1"))
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-INFERWAY_API_KEY = os.environ.get("INFERWAY_API_KEY", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+INFERWAY_API_KEY = os.environ.get("INFERWAY_API_KEY", "").strip()
 
 LANGUAGE = "hi-Latn"
 BUCKET = "anime-media"
 
-# ============================================
+# ============================================================
 # MODEL SELECTION
-# ============================================
+# ============================================================
 
-MODEL_SELECTION = os.environ.get(
-    "MODEL_SELECTION",
-    os.environ.get("GEMINI_MODEL", "auto")
+MODEL_SELECTION = (
+    os.environ.get("MODEL_SELECTION")
+    or os.environ.get("AI_MODEL")
+    or os.environ.get("GEMINI_MODEL")
+    or "auto"
 ).strip()
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -57,9 +57,7 @@ GEMINI_URL_BASE = (
     "v1beta/models/"
 )
 
-INFERWAY_URL = (
-    "https://api.inferway.ai/v1/chat/completions"
-)
+INFERWAY_URL = "https://api.inferway.ai/v1/chat/completions"
 
 if MODEL_SELECTION.lower() == "auto":
     PROVIDER = "gemini"
@@ -69,10 +67,8 @@ elif MODEL_SELECTION in GEMINI_MODELS:
     PROVIDER = "gemini"
     ACTIVE_MODEL = MODEL_SELECTION
 
-elif MODEL_SELECTION in (
-    "inferway",
-    "qwen",
-    INFERWAY_MODEL
+elif MODEL_SELECTION.lower() in (
+    "inferway", "qwen", INFERWAY_MODEL
 ):
     PROVIDER = "inferway"
     ACTIVE_MODEL = INFERWAY_MODEL
@@ -89,14 +85,12 @@ if PROVIDER == "inferway" and not INFERWAY_API_KEY:
     raise RuntimeError("INFERWAY_API_KEY is missing.")
 
 GEMINI_URL = (
-    GEMINI_URL_BASE
-    + ACTIVE_MODEL
-    + ":generateContent"
+    GEMINI_URL_BASE + ACTIVE_MODEL + ":generateContent"
 )
 
-# ============================================
+# ============================================================
 # SETTINGS
-# ============================================
+# ============================================================
 
 BATCH_SIZE = 8
 MAX_RETRIES = 6
@@ -110,12 +104,23 @@ def log(message):
     print(message, flush=True)
 
 
-# ============================================
+def response_error(response, provider):
+    try:
+        detail = response.text[:2000]
+    except Exception:
+        detail = "No response body."
+
+    return RuntimeError(
+        f"{provider} HTTP {response.status_code}: {detail}"
+    )
+
+
+# ============================================================
 # TIME FORMAT
-# ============================================
+# ============================================================
 
 def format_time(seconds):
-    ms = int(seconds * 1000)
+    ms = max(0, int(float(seconds) * 1000))
 
     hours = ms // 3600000
     minutes = (ms % 3600000) // 60000
@@ -128,9 +133,9 @@ def format_time(seconds):
     )
 
 
-# ============================================
+# ============================================================
 # FIND EPISODE
-# ============================================
+# ============================================================
 
 def find_episode():
     log("Searching episode in Supabase...")
@@ -158,12 +163,14 @@ def find_episode():
     if result.data:
         return result.data[0]
 
-    raise RuntimeError("Episode not found in anime_uploads.")
+    raise RuntimeError(
+        "Episode not found in anime_uploads."
+    )
 
 
-# ============================================
+# ============================================================
 # DOWNLOAD VIDEO
-# ============================================
+# ============================================================
 
 def download_video():
     log("Downloading anime video...")
@@ -171,7 +178,10 @@ def download_video():
     response = requests.get(
         VIDEO_URL,
         stream=True,
-        timeout=(30, 300)
+        timeout=(30, 300),
+        headers={
+            "User-Agent": "AnimeNoona-Subtitle-Worker/1.0"
+        }
     )
 
     response.raise_for_status()
@@ -190,10 +200,12 @@ def download_video():
 
         temp.close()
 
-        if Path(temp.name).stat().st_size == 0:
+        file_size = Path(temp.name).stat().st_size
+
+        if file_size == 0:
             raise RuntimeError("Downloaded video is empty.")
 
-        log("Video download complete.")
+        log(f"Video download complete: {file_size} bytes.")
         return temp.name
 
     except Exception:
@@ -202,9 +214,9 @@ def download_video():
         raise
 
 
-# ============================================
+# ============================================================
 # WHISPER TRANSCRIPTION
-# ============================================
+# ============================================================
 
 def transcribe(video_path):
     log("Loading Whisper model...")
@@ -241,55 +253,51 @@ def transcribe(video_path):
     if not subtitles:
         raise RuntimeError("No speech detected in video.")
 
-    log(f"Speech recognition complete: {len(subtitles)} cues.")
+    log(
+        f"Speech recognition complete: "
+        f"{len(subtitles)} cues."
+    )
 
     return subtitles
 
 
-# ============================================
+# ============================================================
 # HINGLISH TRANSLATION PROMPT
-# ============================================
+# ============================================================
 
 def make_prompt(texts):
-    return """
-You are a professional anime subtitle translator.
-
-Translate every subtitle into natural spoken Hindi.
-
-IMPORTANT:
-1. Write Hindi ONLY using English/Roman letters.
-2. Never use Devanagari script.
-3. Preserve character names.
-4. Preserve anime terminology.
-5. Keep subtitles short and natural.
-6. Preserve original order.
-7. Do not combine subtitles.
-8. Do not remove subtitles.
-9. Do not add explanations.
-10. Return ONLY a valid JSON array of strings.
-11. Return exactly the same number of entries as input.
-
-Examples:
-
-"Where are you going?"
--> "Tum kahan ja rahe ho?"
-
-"I will protect everyone."
--> "Main sabki raksha karungi."
-
-"Thank you very much."
--> "Bahut bahut shukriya."
-
-Translate this JSON array:
-
-""" + json.dumps(texts, ensure_ascii=False)
+    return (
+        "You are a professional anime subtitle translator.\n\n"
+        "Translate every subtitle into natural spoken Hindi.\n\n"
+        "IMPORTANT RULES:\n"
+        "1. Write Hindi ONLY using English/Roman letters.\n"
+        "2. Never use Devanagari script.\n"
+        "3. Preserve character names.\n"
+        "4. Preserve anime terminology.\n"
+        "5. Keep subtitles short and natural.\n"
+        "6. Preserve original order.\n"
+        "7. Do not combine subtitles.\n"
+        "8. Do not remove subtitles.\n"
+        "9. Do not add explanations.\n"
+        "10. Return ONLY a valid JSON array of strings.\n"
+        "11. Return exactly the same number of entries as input.\n\n"
+        "Examples:\n"
+        '"Where are you going?" -> "Tum kahan ja rahe ho?"\n'
+        '"I will protect everyone." -> "Main sabki raksha karungi."\n'
+        '"Thank you very much." -> "Bahut bahut shukriya."\n\n'
+        "Translate this JSON array:\n"
+        + json.dumps(texts, ensure_ascii=False)
+    )
 
 
-# ============================================
+# ============================================================
 # EXTRACT JSON
-# ============================================
+# ============================================================
 
 def extract_json(text):
+    if not isinstance(text, str):
+        raise ValueError("Model response was not text.")
+
     text = text.strip()
 
     text = re.sub(
@@ -304,15 +312,17 @@ def extract_json(text):
     start = text.find("[")
     end = text.rfind("]")
 
-    if start == -1 or end == -1:
-        raise ValueError("Model did not return a JSON array.")
+    if start == -1 or end == -1 or end < start:
+        raise ValueError(
+            "Model did not return a JSON array."
+        )
 
     return json.loads(text[start:end + 1])
 
 
-# ============================================
+# ============================================================
 # GEMINI REQUEST
-# ============================================
+# ============================================================
 
 def call_gemini(prompt):
     response = requests.post(
@@ -334,7 +344,9 @@ def call_gemini(prompt):
         timeout=REQUEST_TIMEOUT
     )
 
-    response.raise_for_status()
+    if not response.ok:
+        raise response_error(response, "Gemini")
+
     data = response.json()
 
     if data.get("error"):
@@ -354,6 +366,7 @@ def call_gemini(prompt):
     result = "".join(
         part.get("text", "")
         for part in parts
+        if isinstance(part, dict)
     )
 
     if not result.strip():
@@ -362,9 +375,9 @@ def call_gemini(prompt):
     return result
 
 
-# ============================================
+# ============================================================
 # INFERWAY QWEN REQUEST
-# ============================================
+# ============================================================
 
 def call_inferway(prompt):
     response = requests.post(
@@ -377,6 +390,14 @@ def call_inferway(prompt):
             "model": INFERWAY_MODEL,
             "messages": [
                 {
+                    "role": "system",
+                    "content": (
+                        "You are a professional anime subtitle "
+                        "translator. Follow the requested JSON "
+                        "output format exactly."
+                    )
+                },
+                {
                     "role": "user",
                     "content": prompt
                 }
@@ -388,7 +409,9 @@ def call_inferway(prompt):
         timeout=REQUEST_TIMEOUT
     )
 
-    response.raise_for_status()
+    if not response.ok:
+        raise response_error(response, "Inferway")
+
     data = response.json()
 
     if data.get("error"):
@@ -397,7 +420,9 @@ def call_inferway(prompt):
     choices = data.get("choices", [])
 
     if not choices:
-        raise RuntimeError("Inferway returned no choices.")
+        raise RuntimeError(
+            "Inferway returned no choices."
+        )
 
     result = (
         choices[0]
@@ -418,9 +443,9 @@ def call_inferway(prompt):
     return result
 
 
-# ============================================
+# ============================================================
 # TRANSLATE ONE BATCH
-# ============================================
+# ============================================================
 
 def translate_batch(texts, batch_number):
     prompt = make_prompt(texts)
@@ -453,7 +478,9 @@ def translate_batch(texts, batch_number):
 
             for item in translated:
                 if not isinstance(item, str) or not item.strip():
-                    raise ValueError("Empty subtitle translation.")
+                    raise ValueError(
+                        "Empty subtitle translation."
+                    )
 
                 final.append(" ".join(item.split()).strip())
 
@@ -475,9 +502,9 @@ def translate_batch(texts, batch_number):
 
             if attempt < MAX_RETRIES:
                 delay = min(
-                    30 * (2 ** (attempt - 1)),
-                    240
-                ) + random.uniform(2, 8)
+                    15 * (2 ** (attempt - 1)),
+                    180
+                ) + random.uniform(1, 5)
 
                 log(f"Retrying after {delay:.1f} seconds...")
                 time.sleep(delay)
@@ -487,9 +514,9 @@ def translate_batch(texts, batch_number):
     )
 
 
-# ============================================
+# ============================================================
 # TRANSLATE ALL SUBTITLES
-# ============================================
+# ============================================================
 
 def make_hinglish(subtitles):
     total = len(subtitles)
@@ -540,22 +567,30 @@ def make_hinglish(subtitles):
     return translated
 
 
-# ============================================
+# ============================================================
 # CREATE WEBVTT
-# ============================================
+# ============================================================
 
 def create_vtt(original, translated):
     if len(original) != len(translated):
-        raise RuntimeError("Original and translated counts differ.")
+        raise RuntimeError(
+            "Original and translated counts differ."
+        )
 
     lines = ["WEBVTT", ""]
 
     for index, item in enumerate(original):
+        start = float(item["start"])
+        end = float(item["end"])
+
+        if end < start:
+            end = start + 0.1
+
         lines.append(str(index + 1))
 
         lines.append(
-            f"{format_time(item['start'])} --> "
-            f"{format_time(item['end'])}"
+            f"{format_time(start)} --> "
+            f"{format_time(end)}"
         )
 
         lines.append(translated[index])
@@ -564,9 +599,9 @@ def create_vtt(original, translated):
     return "\n".join(lines)
 
 
-# ============================================
+# ============================================================
 # SAVE SUBTITLE TO SUPABASE
-# ============================================
+# ============================================================
 
 def save_subtitle(episode_id, vtt):
     filename = f"subtitles/{episode_id}/{LANGUAGE}.vtt"
@@ -589,7 +624,9 @@ def save_subtitle(episode_id, vtt):
     )
 
     if not public_url:
-        raise RuntimeError("Could not obtain subtitle URL.")
+        raise RuntimeError(
+            "Could not obtain subtitle URL."
+        )
 
     existing = (
         db.table("anime_subtitles")
@@ -629,9 +666,9 @@ def save_subtitle(episode_id, vtt):
     log(f"Subtitle URL: {public_url}")
 
 
-# ============================================
+# ============================================================
 # MAIN
-# ============================================
+# ============================================================
 
 def main():
     video_path = None
