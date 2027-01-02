@@ -1,4 +1,6 @@
+
 faster-whisper
+av<19
 deep-translator
 supabase
 requests
